@@ -238,27 +238,29 @@ curl -o /dev/null --connect-timeout 5 \
     http://localhost:$VALIDATORS_RPC_PORT_START/status
 
 echo "Checking the network is up and running"
-heights=()
 validators=()
 for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
-    height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
-    heights+=($height)
-    echo "Got height: ${heights[$v]} from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
     validators+=("localhost:$((VALIDATORS_RPC_PORT_START+v))")
-    sleep 5
 done
 
 echo "Populate validators.json with validators addresses"
 jq --compact-output --null-input '$ARGS.positional' --args -- "${validators[@]}" > ${LOCALNET_DATADIR}/validators.json
 
+# timeout_commit is 5s, so a 5s gap can sample the same height on a healthy chain.
+# Waiting longer than a commit interval and requiring every validator to advance
+# distinguishes a stuck node from a slow sample.
+first_height=$(curl -s http://localhost:$VALIDATORS_RPC_PORT_START/status|jq -r .result.sync_info.latest_block_height)
+echo "Got first height: $first_height from validator: http://localhost:$VALIDATORS_RPC_PORT_START"
+sleep 12
+
 chain_status=0
-if [ ${#heights[@]} -eq $VALIDATOR_NUMBER ]; then
-    for ((v=0; v<$((VALIDATOR_NUMBER-1)); v++)); do
-        if [ ${heights[$v]} -lt ${heights[$((v+1))]} ]; then
-            chain_status=$((chain_status+1))
-        fi
-    done
-fi
+for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
+    height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
+    echo "Got height: $height from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
+    if [ "$height" -gt "$first_height" ]; then
+        chain_status=$((chain_status+1))
+    fi
+done
 
 docker run -t \
     -u $(id -u):$(id -g) \
@@ -268,7 +270,7 @@ docker run -t \
     $DOCKER_IMAGE \
     --home /data/genesis config set client keyring-backend test
 
-if [ $chain_status -eq $((VALIDATOR_NUMBER-1)) ]; then
+if [ $chain_status -eq $VALIDATOR_NUMBER ]; then
     echo "Chain is up and running"
     echo
     echo "Some useful commands:"
