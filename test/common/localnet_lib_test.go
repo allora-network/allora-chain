@@ -56,6 +56,7 @@ exit "$(cat "$FAKE_DIR/$n.code")"
 		"FAKE_RESULTS="+strconv.Itoa(len(results)),
 		"BUILD_MAX_ATTEMPTS=4",
 		"BUILD_RETRY_BASE_SECONDS=0",
+		"BUILD_TIME_BUDGET_SECONDS=480",
 	)
 	for k, v := range extraEnv {
 		cmd.Env = append(cmd.Env, k+"="+v)
