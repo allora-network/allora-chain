@@ -915,12 +915,15 @@ func NewTopicWeightUpdatedAfterStakeChangeEventBase(topicId TopicId, newWeight a
 	}
 }
 
-func NewTopicFeeRevenueDrippedEventBase(topicId TopicId, oldRevenue math.Int, newRevenue math.Int, dripAmount math.Int) proto.Message {
+// NewTopicFeeRevenueDrippedEventBase builds the event from the topic's revenue
+// before and after the drip. The drip amount is their difference, so the three
+// numbers the event carries always reconcile.
+func NewTopicFeeRevenueDrippedEventBase(topicId TopicId, oldRevenue math.Int, newRevenue math.Int) proto.Message {
 	return &EventTopicFeeRevenueDripped{
 		TopicId:    topicId,
 		OldRevenue: oldRevenue,
 		NewRevenue: newRevenue,
-		DripAmount: dripAmount,
+		DripAmount: oldRevenue.Sub(newRevenue),
 	}
 }
 
@@ -959,18 +962,17 @@ func NewReputerSubmissionWindowClosedEventBase(topicId TopicId, nonceBlockHeight
 	}
 }
 
-func NewTopicRewardForfeitedNoRewardNonceEventBase(topicId TopicId, epoch int64, amount math.Int) proto.Message {
-	return &EventTopicRewardForfeitedNoRewardNonce{
-		TopicId: topicId,
-		Epoch:   epoch,
-		Amount:  amount,
+// NewTopicRewardForfeitedEventBase builds the forfeit event. rewardNonce is kept
+// only for TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED and is zero for every
+// other reason.
+func NewTopicRewardForfeitedEventBase(topicId TopicId, epoch int64, reason TopicRewardForfeitReason, rewardNonce int64, amount math.Int) proto.Message {
+	if reason != TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED {
+		rewardNonce = 0
 	}
-}
-
-func NewTopicRewardForfeitedDistributionFailedEventBase(topicId TopicId, epoch int64, rewardNonce int64, amount math.Int) proto.Message {
-	return &EventTopicRewardForfeitedDistributionFailed{
+	return &EventTopicRewardForfeited{
 		TopicId:     topicId,
 		Epoch:       epoch,
+		Reason:      reason,
 		RewardNonce: rewardNonce,
 		Amount:      amount,
 	}
