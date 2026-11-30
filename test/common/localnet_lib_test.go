@@ -20,7 +20,11 @@ type fakeDockerResult struct {
 // runLocalnetLib runs snippet with localnet_lib.sh sourced, under the same shell options
 // as local_testnet_l1.sh, with a docker on PATH that replays results in order and repeats
 // the last one. It returns the combined output, the exit code and the docker call count.
-func runLocalnetLib(t *testing.T, snippet string, results ...fakeDockerResult) (string, int, int) {
+// extraEnv overrides the library's defaults.
+//
+// The fake sleeps do not block, so a deadline test drives the budget through
+// BUILD_TIME_BUDGET_SECONDS instead of waiting on real time.
+func runLocalnetLib(t *testing.T, extraEnv map[string]string, snippet string, results ...fakeDockerResult) (string, int, int) {
 	t.Helper()
 	dir := t.TempDir()
 	for i, r := range results {
@@ -53,6 +57,9 @@ exit "$(cat "$FAKE_DIR/$n.code")"
 		"BUILD_MAX_ATTEMPTS=4",
 		"BUILD_RETRY_BASE_SECONDS=0",
 	)
+	for k, v := range extraEnv {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
 	out, runErr := cmd.CombinedOutput()
 	exitCode := 0
 	if runErr != nil {
@@ -87,6 +94,7 @@ func TestBuildImageWithRetry(t *testing.T) {
 		wantCalls     int
 		wantFailed    bool
 		wantInMessage string
+		env           map[string]string
 	}{
 		{name: "first attempt succeeds", results: []fakeDockerResult{success}, wantCalls: 1, wantFailed: false, wantInMessage: ""},
 		{
@@ -109,6 +117,14 @@ func TestBuildImageWithRetry(t *testing.T) {
 			wantCalls:     4,
 			wantFailed:    true,
 			wantInMessage: "still failing after 4 attempts",
+		},
+		{
+			name:          "deadline reached before the attempt cap",
+			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}}, //nolint:exhaustruct // no stdout
+			wantCalls:     1,
+			wantFailed:    true,
+			wantInMessage: "still failing after 1 attempts",
+			env:           map[string]string{"BUILD_TIME_BUDGET_SECONDS": "-1"},
 		},
 		{
 			name:          "compile failure is not retried",
@@ -134,7 +150,7 @@ func TestBuildImageWithRetry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, exitCode, calls := runLocalnetLib(t, `build_image_with_retry -t allorad .`, tt.results...)
+			out, exitCode, calls := runLocalnetLib(t, tt.env, `build_image_with_retry -t allorad .`, tt.results...)
 			require.Equal(t, tt.wantCalls, calls, out)
 			require.Equal(t, tt.wantFailed, exitCode != 0, out)
 			require.Contains(t, out, tt.wantInMessage)
@@ -196,7 +212,7 @@ printf 'captured=[%s]' "$value"`
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, exitCode, calls := runLocalnetLib(t, snippet, tt.result)
+			out, exitCode, calls := runLocalnetLib(t, nil, snippet, tt.result)
 			require.Equal(t, 1, calls, out)
 			require.Equal(t, tt.wantFailed, exitCode != 0, out)
 			require.Contains(t, out, tt.wantOut)

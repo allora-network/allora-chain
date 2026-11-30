@@ -3,6 +3,9 @@
 
 BUILD_MAX_ATTEMPTS="${BUILD_MAX_ATTEMPTS:-4}"
 BUILD_RETRY_BASE_SECONDS="${BUILD_RETRY_BASE_SECONDS:-15}"
+# The total time spent on docker builds, including the retry sleeps, is capped so a
+# slow registry cannot consume the CI job's timeout before the test suites run.
+BUILD_TIME_BUDGET_SECONDS="${BUILD_TIME_BUDGET_SECONDS:-480}"
 
 # is_registry_failure succeeds when a build log shows a transient error talking to
 # Docker Hub. Compile errors name neither a registry host nor these statuses.
@@ -16,6 +19,8 @@ is_registry_failure() {
 # attempt, since a rebuild cannot fix it.
 build_image_with_retry() {
     local log status attempt=1
+    local start_seconds
+    start_seconds=$(date +%s)
     log=$(mktemp) || return 1
     while true; do
         docker build "$@" 2>&1 | tee "$log"
@@ -29,9 +34,10 @@ build_image_with_retry() {
             echo "docker build failed (exit $status), not a registry error, not retrying" >&2
             return "$status"
         fi
-        if [ "$attempt" -ge "$BUILD_MAX_ATTEMPTS" ]; then
+        local elapsed=$(($(date +%s) - start_seconds))
+        if [ "$attempt" -ge "$BUILD_MAX_ATTEMPTS" ] || [ $((elapsed + attempt * attempt * BUILD_RETRY_BASE_SECONDS)) -gt "$BUILD_TIME_BUDGET_SECONDS" ]; then
             rm -f "$log"
-            echo "docker build failed: Docker Hub still failing after $attempt attempts" >&2
+            echo "docker build failed: Docker Hub still failing after $attempt attempts (${elapsed}s elapsed)" >&2
             return "$status"
         fi
         local delay=$((attempt * attempt * BUILD_RETRY_BASE_SECONDS))
