@@ -25,10 +25,10 @@
 #
 #   scripts/check_proposer_priorities.sh [-H height] RPC_URL [RPC_URL...]
 #
-#   The height defaults to 20 blocks below the first endpoint's latest height. A
-#   load-balanced endpoint can be listed several times to sample several backends;
-#   the moniker printed for it comes from a separate /status request and may name a
-#   different backend than the one that answered /validators.
+#   The height defaults to 20 blocks below the latest height of the first endpoint
+#   that reports one. A load-balanced endpoint can be listed several times to sample
+#   several backends; the moniker printed for it comes from a separate /status request
+#   and may name a different backend than the one that answered /validators.
 #
 #   Requires curl and jq. Exits 0 when every endpoint agrees, 1 when they disagree,
 #   and 2 on bad arguments or missing tools.
@@ -96,8 +96,18 @@ rpc_get() {
 }
 
 if [ -z "$height" ]; then
-	latest=$(rpc_get "$1/status" | jq -r '.result.sync_info.latest_block_height')
-	height=$((latest - 20))
+	for rpc in "$@"; do
+		if latest=$(rpc_get "$rpc/status" | jq -r '.result.sync_info.latest_block_height') &&
+			[[ $latest =~ ^[0-9]+$ ]]; then
+			height=$((latest - 20))
+			break
+		fi
+		echo "could not read the latest height from $rpc" >&2
+	done
+	if [ -z "$height" ]; then
+		echo "no endpoint reported a latest block height; pass -H height" >&2
+		exit 2
+	fi
 fi
 echo "height $height"
 
