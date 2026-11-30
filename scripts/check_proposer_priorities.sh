@@ -123,8 +123,11 @@ fetch_priorities() {
 			return 1
 		fi
 		res=$(rpc_get "$rpc/validators?height=$height&page=$page&per_page=100") || return 1
-		total=$(jq -r '.result.total' <<<"$res")
-		jq -r '.result.validators[] | "\(.address) \(.proposer_priority)"' <<<"$res" >>"$out.unsorted"
+		total=$(jq -r '.result.total' <<<"$res") || return 1
+		if ! [[ $total =~ ^[0-9]+$ ]] || [ "$total" -eq 0 ]; then
+			return 1
+		fi
+		jq -r '.result.validators[] | "\(.address) \(.proposer_priority)"' <<<"$res" >>"$out.unsorted" || return 1
 		count=$(wc -l <"$out.unsorted" | tr -d ' ')
 		page=$((page + 1))
 	done
