@@ -4,6 +4,8 @@ set -eu  #e
 # Ensure we're in integration folder
 cd "$(dirname "$0")"
 
+. ./localnet_lib.sh
+
 # Function to check if a command exists
 check_command() {
   if ! command -v "$1" &> /dev/null; then
@@ -35,24 +37,40 @@ UPGRADE_VERSION="${UPGRADE_VERSION:-"v0.18.0"}"
 DO_UPGRADE="${DO_UPGRADE:-"false"}"
 if [ "$DO_UPGRADE" == "true" ]; then
     DOCKERFILE="${DOCKERFILE:-"./Dockerfile.upgrade"}"
+    # localnet_lib.sh has already assigned the default budget; the upgrade image
+    # builds several release binaries and needs a larger one.
+    BUILD_TIME_BUDGET_SECONDS=1200
 else
     DOCKERFILE="${DOCKERFILE:-"./Dockerfile.development"}"
 fi
+export BUILD_TIME_BUDGET_SECONDS
 
 ACCOUNTS_TOKENS=1000000
+ADDRESS_REGEX='^allo1[02-9ac-hj-np-z]{38}$'
+NODE_ID_REGEX='^[0-9a-f]{40}$'
 
 ENV_L1="${LOCALNET_DATADIR}/.env"
 L1_COMPOSE=${LOCALNET_DATADIR}/compose_l1.yaml
 
 
+# LOCALNET_RESET=true replaces an existing localnet without prompting.
 if [ -d "$LOCALNET_DATADIR" ]; then
-    echo "Folder $LOCALNET_DATADIR already exist, need to delete it before running the script."
-    read -p "Stop validators and Delete $LOCALNET_DATADIR folder??[y/N] " -n 1 -r
-    echo    # (optional) move to a new line
+    if [ "${LOCALNET_RESET:-false}" == "true" ]; then
+        REPLY=y
+    else
+        echo "Folder $LOCALNET_DATADIR already exist, need to delete it before running the script."
+        read -p "Stop validators and Delete $LOCALNET_DATADIR folder??[y/N] " -n 1 -r
+        echo    # (optional) move to a new line
+    fi
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        # Stop if containers are already up
-        [ $(docker ps |wc -l) -gt 1 ]  && docker compose -f $L1_COMPOSE down
-        rm -rf $LOCALNET_DATADIR
+        # An earlier run can stop before it writes the compose file.
+        if [ -f "$L1_COMPOSE" ]; then
+            docker compose -f "$L1_COMPOSE" down
+        fi
+        rm -rf "$LOCALNET_DATADIR"
+    else
+        echo "Existing localnet left in place at $LOCALNET_DATADIR; delete it or rerun with LOCALNET_RESET=true."
+        exit 1
     fi
 fi
 mkdir -p $LOCALNET_DATADIR
@@ -76,10 +94,16 @@ UID_GID="$(id -u):$(id -g)"
 echo "CHAIN_ID=$CHAIN_ID" >> ${ENV_L1}
 echo "ALLORA_RPC=http://${NETWORK_PREFIX}.${VALIDATORS_IP_START}:26657" >> ${ENV_L1}  # Take validator0
 
-echo "Build the docker image"
-pushd ..
-docker build -t $DOCKER_IMAGE -f $DOCKERFILE .
-popd
+# LOCALNET_REUSE_IMAGE=true starts from the image an earlier run built.
+if [ "${LOCALNET_REUSE_IMAGE:-false}" == "true" ]; then
+    echo "Reuse the docker image"
+    docker image inspect "$DOCKER_IMAGE" > /dev/null
+else
+    echo "Build the docker image"
+    pushd ..
+    build_image_with_retry -t $DOCKER_IMAGE -f $DOCKERFILE .
+    popd
+fi
 
 echo "Copy generate_genesis.sh into localnet data directory so it can go into the container"
 cp generate_genesis.sh ${LOCALNET_DATADIR}/generate_genesis.sh
@@ -122,14 +146,8 @@ echo "Updating remove_stake_delay_window in genesis.json"
 jq '.app_state.emissions.params.remove_stake_delay_window = "10"' "$genesis_file" > "$tmp_file" && mv "$tmp_file" "$genesis_file"
 
 echo "Whitelist faucet account"
-FAUCET_ADDRESS=$(docker run -t \
-    -u $(id -u):$(id -g) \
-    -v ${LOCALNET_DATADIR}:/data \
-    --entrypoint=allorad \
-    -e HOME=/data/genesis \
-    $DOCKER_IMAGE \
-        --home=/data/genesis keys show faucet -a --keyring-backend=test)
-FAUCET_ADDRESS="${FAUCET_ADDRESS%%[[:cntrl:]]}"
+FAUCET_ADDRESS=$(capture_allorad "faucet address" "$ADDRESS_REGEX" /data/genesis \
+    keys show faucet -a --keyring-backend=test)
 
 echo FAUCET_ADDRESS=$FAUCET_ADDRESS >> ${ENV_L1}
 docker run -t \
@@ -177,14 +195,8 @@ PEERS=""
 for ((i=0; i<$VALIDATOR_NUMBER; i++)); do
     valName="${VALIDATOR_PREFIX}${i}"
     ipAddress="${NETWORK_PREFIX}.$((VALIDATORS_IP_START+i))"
-    addr=$(docker run -t \
-        -v ${LOCALNET_DATADIR}:/data \
-        -u $(id -u):$(id -g) \
-        --entrypoint=allorad \
-        -e HOME=/data/${valName} \
-        $DOCKER_IMAGE \
-        --home=/data/${valName} tendermint show-node-id)
-    addr="${addr%%[[:cntrl:]]}"
+    addr=$(capture_allorad "$valName node ID" "$NODE_ID_REGEX" "/data/${valName}" \
+        tendermint show-node-id)
     delim=$([ $i -lt $(($VALIDATOR_NUMBER - 1)) ] && printf "," || printf "")
     PEERS="${PEERS}${addr}@${ipAddress}:26656${delim}"
 done
@@ -230,27 +242,33 @@ curl -o /dev/null --connect-timeout 5 \
     http://localhost:$VALIDATORS_RPC_PORT_START/status
 
 echo "Checking the network is up and running"
-heights=()
 validators=()
 for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
-    height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
-    heights+=($height)
-    echo "Got height: ${heights[$v]} from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
     validators+=("localhost:$((VALIDATORS_RPC_PORT_START+v))")
-    sleep 5
 done
 
 echo "Populate validators.json with validators addresses"
 jq --compact-output --null-input '$ARGS.positional' --args -- "${validators[@]}" > ${LOCALNET_DATADIR}/validators.json
 
+# timeout_commit is 5s, so a 5s gap can sample the same height on a healthy chain.
+# Each validator is compared against its own first sample: a node that is ahead
+# but stalled must not pass on another node's baseline.
+heights=()
+for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
+    height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
+    heights+=("$height")
+    echo "Got first height: $height from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
+done
+sleep 12
+
 chain_status=0
-if [ ${#heights[@]} -eq $VALIDATOR_NUMBER ]; then
-    for ((v=0; v<$((VALIDATOR_NUMBER-1)); v++)); do
-        if [ ${heights[$v]} -lt ${heights[$((v+1))]} ]; then
-            chain_status=$((chain_status+1))
-        fi
-    done
-fi
+for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
+    height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
+    echo "Got height: $height from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
+    if [ "$height" -gt "${heights[$v]}" ]; then
+        chain_status=$((chain_status+1))
+    fi
+done
 
 docker run -t \
     -u $(id -u):$(id -g) \
@@ -260,7 +278,7 @@ docker run -t \
     $DOCKER_IMAGE \
     --home /data/genesis config set client keyring-backend test
 
-if [ $chain_status -eq $((VALIDATOR_NUMBER-1)) ]; then
+if [ $chain_status -eq $VALIDATOR_NUMBER ]; then
     echo "Chain is up and running"
     echo
     echo "Some useful commands:"
@@ -275,7 +293,7 @@ if [ $chain_status -eq $((VALIDATOR_NUMBER-1)) ]; then
     echo "  - 'allorad --home $LOCALNET_DATADIR/genesis status'"
 else
     echo "Chain is not producing blocks"
-    echo "If run locally you can check the logs with: docker logs allorad_validator_0"
+    echo "If run locally you can check the logs with: docker logs validator0"
     echo "and connect to the validators ..."
     exit 1
 fi
