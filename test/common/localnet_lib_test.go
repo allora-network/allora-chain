@@ -125,9 +125,9 @@ func TestBuildImageWithRetry(t *testing.T) {
 		{
 			name:          "deadline reached before the attempt cap",
 			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
-			wantCalls:     1,
+			wantCalls:     0,
 			wantFailed:    true,
-			wantInMessage: "still failing after 1 attempts",
+			wantInMessage: "budget of -1s exhausted",
 			env:           map[string]string{"BUILD_TIME_BUDGET_SECONDS": "-1"},
 		},
 		{

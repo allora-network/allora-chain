@@ -17,24 +17,35 @@ is_registry_failure() {
 # build_image_with_retry runs docker build with the given arguments, repeating it with
 # backoff only when the failure is a Docker Hub error. Any other failure ends the first
 # attempt, since a rebuild cannot fix it.
+#
+# Each build is bounded by the remaining budget, so a hung registry cannot push the
+# total past BUILD_TIME_BUDGET_SECONDS. A timeout is a registry failure: the log of a
+# killed build carries no compile error, and a later attempt may succeed.
 build_image_with_retry() {
     local log status attempt=1
     local start_seconds
     start_seconds=$(date +%s)
     log=$(mktemp) || return 1
     while true; do
-        docker build "$@" 2>&1 | tee "$log"
+        local elapsed=$(($(date +%s) - start_seconds))
+        local remaining=$((BUILD_TIME_BUDGET_SECONDS - elapsed))
+        if [ "$remaining" -le 0 ]; then
+            rm -f "$log"
+            echo "docker build failed: budget of ${BUILD_TIME_BUDGET_SECONDS}s exhausted after $((attempt - 1)) attempts" >&2
+            return 1
+        fi
+        timeout --signal=TERM --kill-after=10 "$remaining" docker build "$@" 2>&1 | tee "$log"
         status=${PIPESTATUS[0]}
         if [ "$status" -eq 0 ]; then
             rm -f "$log"
             return 0
         fi
-        if ! is_registry_failure "$log"; then
+        if [ "$status" -ne 124 ] && [ "$status" -ne 137 ] && ! is_registry_failure "$log"; then
             rm -f "$log"
             echo "docker build failed (exit $status), not a registry error, not retrying" >&2
             return "$status"
         fi
-        local elapsed=$(($(date +%s) - start_seconds))
+        elapsed=$(($(date +%s) - start_seconds))
         if [ "$attempt" -ge "$BUILD_MAX_ATTEMPTS" ] || [ $((elapsed + attempt * attempt * BUILD_RETRY_BASE_SECONDS)) -gt "$BUILD_TIME_BUDGET_SECONDS" ]; then
             rm -f "$log"
             echo "docker build failed: Docker Hub still failing after $attempt attempts (${elapsed}s elapsed)" >&2
