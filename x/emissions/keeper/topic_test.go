@@ -188,7 +188,7 @@ func (s *KeeperTestSuite) TestTopicGoesInactivateOnEpochEndBlockIfLowWeight() {
 	)
 
 	setTopicWeight := func(topicId uint64, revenue, stake int64) {
-		err := k.AddTopicFeeRevenue(s.Ctx(), topicId, cosmosMath.NewInt(revenue))
+		_, err := k.AddTopicFeeRevenue(s.Ctx(), topicId, cosmosMath.NewInt(revenue))
 		s.Require().NoError(err, "Adding topic fee revenue should not fail")
 		err = s.StakingKeeper().SetTopicStake(s.Ctx(), topicId, cosmosMath.NewInt(stake))
 		s.Require().NoError(err, "Setting topic stake should not fail")
@@ -362,7 +362,7 @@ func (s *KeeperTestSuite) TestGetTopicFeeRevenue() {
 	// Setup a topic with some revenue
 	initialRevenue := cosmosMath.NewInt(100)
 	initialRevenueInt := cosmosMath.NewInt(100)
-	err = k.AddTopicFeeRevenue(ctx, topicId, initialRevenue)
+	_, err = k.AddTopicFeeRevenue(ctx, topicId, initialRevenue)
 	s.Require().NoError(err, "Adding initial revenue should not fail")
 
 	// Test getting revenue for a topic with existing revenue
@@ -393,13 +393,22 @@ func (s *KeeperTestSuite) TestAddTopicFeeRevenue() {
 
 	// Add initial revenue
 	initialAmount := cosmosMath.NewInt(100)
-	err = k.AddTopicFeeRevenue(ctx, topicId, initialAmount)
+	added, err := k.AddTopicFeeRevenue(ctx, topicId, initialAmount)
 	s.Require().NoError(err, "Adding initial revenue should not fail")
+	s.Require().True(initialAmount.Equal(added), "the returned total is the amount added to an empty topic")
 
 	// Verify initial revenue
 	feeRev, err := k.GetTopicFeeRevenue(ctx, topicId)
 	s.Require().NoError(err, "Getting topic fee revenue should not fail")
 	s.Require().Equal(initialAmount, feeRev, "Initial revenue should be correctly recorded")
+
+	// Adding zero leaves the stored total unchanged and returns it.
+	unchanged, err := k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.ZeroInt())
+	s.Require().NoError(err)
+	s.Require().True(initialAmount.Equal(unchanged))
+	feeRev, err = k.GetTopicFeeRevenue(ctx, topicId)
+	s.Require().NoError(err)
+	s.Require().True(initialAmount.Equal(feeRev))
 }
 
 // TOPIC REWARD NONCE
@@ -533,12 +542,28 @@ func (s *KeeperTestSuite) TestDripTopicFeeRevenue() {
 	require.NoError(err, "Activating the topic should not fail")
 
 	// Set up initial topic fee revenue
-	err = k.AddTopicFeeRevenue(ctx, topic.Id, initialRevenue)
+	_, err = k.AddTopicFeeRevenue(ctx, topic.Id, initialRevenue)
 	require.NoError(err, "Setting initial topic fee revenue should not fail")
 
 	// Calculate the blocks per week
 	blocksPerWeek, err := alloraMath.CalculateBlocksPerWeek(params.BlocksPerMonth)
 	require.NoError(err, "error calculating blocks per week")
+
+	// The drip is fractional for these inputs, so its floor and its ceiling
+	// differ: a drip_amount truncated from the drip itself cannot reconcile
+	// with the revenue the drip removed.
+	revenueDec, err := alloraMath.NewDecFromSdkInt(initialRevenue)
+	require.NoError(err)
+	epochsPerWeek, err := blocksPerWeek.Quo(alloraMath.NewDecFromInt64(topic.EpochLength))
+	require.NoError(err)
+	dripPerEpoch, err := revenueDec.Quo(epochsPerWeek)
+	require.NoError(err)
+	floorDrip, err := dripPerEpoch.SdkIntTrim()
+	require.NoError(err)
+	require.True(dripPerEpoch.Gt(alloraMath.NewDecFromInt64(floorDrip.Int64())),
+		"the drip must have a fractional part for this test to be meaningful")
+
+	eventStart := len(ctx.EventManager().Events())
 
 	// Call the function under test
 	err = k.DripTopicFeeRevenue(ctx, topic, blocksPerWeek, block)
@@ -556,6 +581,76 @@ func (s *KeeperTestSuite) TestDripTopicFeeRevenue() {
 	expectedRevenue := initialRevenue.Sub(expectedDrip)
 	require.Equal(expectedRevenue.String(), updatedTopicFeeRevenue.String(),
 		"The topic fee revenue should match the expected value after dripping")
+
+	// The event's three numbers must agree: drip_amount is the revenue the drip
+	// removed, old_revenue - new_revenue.
+	dripEvents := make([]*types.EventTopicFeeRevenueDripped, 0)
+	for _, ev := range ctx.EventManager().Events()[eventStart:] {
+		msg, err := sdk.ParseTypedEvent(abci.Event(ev))
+		if err != nil {
+			continue
+		}
+		if e, ok := msg.(*types.EventTopicFeeRevenueDripped); ok {
+			dripEvents = append(dripEvents, e)
+		}
+	}
+	require.Len(dripEvents, 1)
+	require.Equal(initialRevenue, dripEvents[0].OldRevenue)
+	require.Equal(updatedTopicFeeRevenue, dripEvents[0].NewRevenue)
+	require.Equal(dripEvents[0].OldRevenue.Sub(dripEvents[0].NewRevenue), dripEvents[0].DripAmount,
+		"drip_amount must equal the revenue the drip removed")
+}
+
+// TestDripTopicFeeRevenueEventReconcilesWhenDripExceedsRevenue covers a topic
+// whose epoch is longer than a week, so the drip per epoch exceeds the whole
+// revenue and the new revenue is clamped to zero. The event must still report
+// the revenue actually removed, not the larger drip that was computed.
+func (s *KeeperTestSuite) TestDripTopicFeeRevenueEventReconcilesWhenDripExceedsRevenue() {
+	ctx := s.Ctx()
+	k := s.TopicKeeper()
+	require := s.Require()
+
+	params := types.DefaultParams()
+	params.MinEpochLength = 1
+	require.NoError(s.ParamsKeeper().SetParams(ctx, params))
+
+	topic := s.MockTopic()
+	topic.Id = 2
+	topic.EpochLength = 1_000_000
+	topic.WorkerSubmissionWindow = 1_000_000
+	topic.GroundTruthLag = 1_000_000
+	require.NoError(k.SetTopic(ctx, topic.Id, topic))
+	require.NoError(k.ActivateTopic(ctx, topic.Id, types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_UNSPECIFIED, alloraMath.ZeroDec(), alloraMath.ZeroDec()))
+
+	initialRevenue := cosmosMath.NewInt(1000000)
+	_, err := k.AddTopicFeeRevenue(ctx, topic.Id, initialRevenue)
+	require.NoError(err)
+
+	blocksPerWeek, err := alloraMath.CalculateBlocksPerWeek(params.BlocksPerMonth)
+	require.NoError(err)
+	require.True(blocksPerWeek.Lt(alloraMath.NewDecFromInt64(topic.EpochLength)),
+		"the epoch must be longer than a week for the drip to exceed the revenue")
+
+	eventStart := len(ctx.EventManager().Events())
+	require.NoError(k.DripTopicFeeRevenue(ctx, topic, blocksPerWeek, 100))
+
+	updatedTopicFeeRevenue, err := k.GetTopicFeeRevenue(ctx, topic.Id)
+	require.NoError(err)
+	require.True(updatedTopicFeeRevenue.IsZero(), "the revenue is clamped to zero")
+
+	dripEvents := make([]*types.EventTopicFeeRevenueDripped, 0)
+	for _, ev := range ctx.EventManager().Events()[eventStart:] {
+		msg, err := sdk.ParseTypedEvent(abci.Event(ev))
+		if err != nil {
+			continue
+		}
+		if e, ok := msg.(*types.EventTopicFeeRevenueDripped); ok {
+			dripEvents = append(dripEvents, e)
+		}
+	}
+	require.Len(dripEvents, 1)
+	require.Equal(initialRevenue, dripEvents[0].DripAmount,
+		"drip_amount must be the revenue removed, which the clamp caps at the whole revenue")
 }
 
 func (s *KeeperTestSuite) TestDripTopicFeeRevenueWithTwoTopicsDifferentEpochLengths() {
@@ -598,7 +693,7 @@ func (s *KeeperTestSuite) TestDripTopicFeeRevenueWithTwoTopicsDifferentEpochLeng
 		err = k.ActivateTopic(ctx, topic.Id, types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_UNSPECIFIED, alloraMath.ZeroDec(), alloraMath.ZeroDec())
 		require.NoError(err, "Activating the topic should not fail")
 
-		err = k.AddTopicFeeRevenue(ctx, topic.Id, initialRevenue)
+		_, err = k.AddTopicFeeRevenue(ctx, topic.Id, initialRevenue)
 		require.NoError(err, "Setting initial topic fee revenue should not fail")
 	}
 
@@ -657,7 +752,7 @@ func (s *KeeperTestSuite) TestRemoveTopicFromPreviousTopicWeights() {
 	// Add stake and fee revenue
 	err = s.StakingKeeper().AddReputerStake(ctx, topicId, reputerAddr, stakeAmount)
 	s.Require().NoError(err)
-	err = k.AddTopicFeeRevenue(ctx, topicId, feeRevenue)
+	_, err = k.AddTopicFeeRevenue(ctx, topicId, feeRevenue)
 	s.Require().NoError(err)
 
 	// Calculate and set initial weight
@@ -724,7 +819,8 @@ func (s *KeeperTestSuite) TestUpdateTopicWeightAfterStakeChangeEmitsStakeChangeE
 	s.Require().NoError(s.StakingKeeper().SetTopicStake(ctx, topicId, topicStake))
 	revenueBefore, err := k.GetTopicFeeRevenue(ctx, topicId)
 	s.Require().NoError(err)
-	s.Require().NoError(k.AddTopicFeeRevenue(ctx, topicId, addedRevenue))
+	_, err = k.AddTopicFeeRevenue(ctx, topicId, addedRevenue)
+	s.Require().NoError(err)
 	feeRevenue := revenueBefore.Add(addedRevenue)
 
 	// Expected weight from the setup: EMA of S^μ·R^ν against the previous weight,
@@ -865,7 +961,7 @@ func (s *KeeperTestSuite) TestUpdateTopicWeightAfterStakeChangeOnInactiveTopic()
 				err = k.ActivateTopic(ctx, topicId, types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_UNSPECIFIED, alloraMath.ZeroDec(), alloraMath.ZeroDec())
 				s.Require().NoError(err)
 				tc.addStake(topicId)
-				err = k.AddTopicFeeRevenue(ctx, topicId, feeRevenue)
+				_, err = k.AddTopicFeeRevenue(ctx, topicId, feeRevenue)
 				s.Require().NoError(err)
 				weight, _, _, err := k.GetCurrentTopicWeight(
 					ctx, topicId, epochLength,
@@ -942,7 +1038,7 @@ func (s *KeeperTestSuite) TestRemoveStakeFromInactiveTopicWhenSumIsSmaller() {
 	s.Require().NoError(err)
 	err = s.StakingKeeper().AddReputerStake(ctx, topicId, reputerAddr, stakeAmount)
 	s.Require().NoError(err)
-	err = k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.NewInt(100))
+	_, err = k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.NewInt(100))
 	s.Require().NoError(err)
 	weight, _, _, err := k.GetCurrentTopicWeight(
 		ctx, topicId, epochLength,
@@ -1179,7 +1275,8 @@ func (s *KeeperTestSuite) TestFailedEpochEndReactivationLeavesTopicCoherent() {
 	heavyTopicId := s.CreateTopic(testutil.WithEpochLength(20), testutil.WithWorkerSubmissionWindow(20))
 	lightTopicId := s.CreateTopic(testutil.WithEpochLength(10), testutil.WithWorkerSubmissionWindow(10))
 	setTopicWeight := func(topicId uint64, revenue, stake int64) {
-		s.Require().NoError(k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.NewInt(revenue)))
+		_, err := k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.NewInt(revenue))
+		s.Require().NoError(err)
 		s.Require().NoError(s.StakingKeeper().SetTopicStake(ctx, topicId, cosmosMath.NewInt(stake)))
 	}
 	setTopicWeight(heavyTopicId, 1_000_000, 1_000_000)
@@ -1335,7 +1432,8 @@ func (s *KeeperTestSuite) TestActivateTopicInactivatesStaleTopicRefusedAtNewBloc
 	s.Require().NoError(s.ParamsKeeper().SetParams(ctx, params))
 
 	setTopicWeight := func(topicId uint64, revenue, stake int64) {
-		s.Require().NoError(k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.NewInt(revenue)))
+		_, err := k.AddTopicFeeRevenue(ctx, topicId, cosmosMath.NewInt(revenue))
+		s.Require().NoError(err)
 		s.Require().NoError(s.StakingKeeper().SetTopicStake(ctx, topicId, cosmosMath.NewInt(stake)))
 	}
 	storeWeight := func(topicId uint64) alloraMath.Dec {
@@ -1513,9 +1611,11 @@ func (s *KeeperTestSuite) TestActivateTopicLeavesUnscheduledTopicRefusedAtNewBlo
 
 	heavyTopicId := s.CreateTopic(testutil.WithEpochLength(20), testutil.WithWorkerSubmissionWindow(20))
 	lightTopicId := s.CreateTopic(testutil.WithEpochLength(10), testutil.WithWorkerSubmissionWindow(10))
-	s.Require().NoError(k.AddTopicFeeRevenue(ctx, heavyTopicId, cosmosMath.NewInt(1_000_000)))
+	_, err := k.AddTopicFeeRevenue(ctx, heavyTopicId, cosmosMath.NewInt(1_000_000))
+	s.Require().NoError(err)
 	s.Require().NoError(s.StakingKeeper().SetTopicStake(ctx, heavyTopicId, cosmosMath.NewInt(1_000_000)))
-	s.Require().NoError(k.AddTopicFeeRevenue(ctx, lightTopicId, cosmosMath.NewInt(10)))
+	_, err = k.AddTopicFeeRevenue(ctx, lightTopicId, cosmosMath.NewInt(10))
+	s.Require().NoError(err)
 	s.Require().NoError(s.StakingKeeper().SetTopicStake(ctx, lightTopicId, cosmosMath.NewInt(10)))
 
 	s.Require().NoError(k.ActivateTopic(ctx, heavyTopicId, types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_UNSPECIFIED, alloraMath.ZeroDec(), alloraMath.ZeroDec()))

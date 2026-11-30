@@ -396,11 +396,13 @@ func NewWorkerUnregisteredEventBase(topicId TopicId, worker string) proto.Messag
 	}
 }
 
-func NewFundTopicEventBase(topicId TopicId, funder string, amount math.Int) proto.Message {
+func NewFundTopicEventBase(topicId TopicId, funder string, amount, newRevenue math.Int, source TopicFundSource) proto.Message {
 	return &EventFundTopic{
-		TopicId: topicId,
-		Funder:  funder,
-		Amount:  amount,
+		TopicId:    topicId,
+		Funder:     funder,
+		Amount:     amount,
+		NewRevenue: newRevenue,
+		Source:     source,
 	}
 }
 
@@ -529,6 +531,44 @@ func NewTopicReputerWhitelistAddedEventBase(topicId TopicId, address string) pro
 
 func NewTopicReputerWhitelistRemovedEventBase(topicId TopicId, address string) proto.Message {
 	return &EventTopicReputerWhitelistRemoved{
+		TopicId: topicId,
+		Address: address,
+	}
+}
+
+func NewGlobalForecasterWhitelistAddedEventBase(address string) proto.Message {
+	return &EventGlobalForecasterWhitelistAdded{
+		Address: address,
+	}
+}
+
+func NewGlobalForecasterWhitelistRemovedEventBase(address string) proto.Message {
+	return &EventGlobalForecasterWhitelistRemoved{
+		Address: address,
+	}
+}
+
+func NewTopicForecasterWhitelistEnabledEventBase(topicId TopicId) proto.Message {
+	return &EventTopicForecasterWhitelistEnabled{
+		TopicId: topicId,
+	}
+}
+
+func NewTopicForecasterWhitelistDisabledEventBase(topicId TopicId) proto.Message {
+	return &EventTopicForecasterWhitelistDisabled{
+		TopicId: topicId,
+	}
+}
+
+func NewTopicForecasterWhitelistAddedEventBase(topicId TopicId, address string) proto.Message {
+	return &EventTopicForecasterWhitelistAdded{
+		TopicId: topicId,
+		Address: address,
+	}
+}
+
+func NewTopicForecasterWhitelistRemovedEventBase(topicId TopicId, address string) proto.Message {
+	return &EventTopicForecasterWhitelistRemoved{
 		TopicId: topicId,
 		Address: address,
 	}
@@ -875,12 +915,15 @@ func NewTopicWeightUpdatedAfterStakeChangeEventBase(topicId TopicId, newWeight a
 	}
 }
 
-func NewTopicFeeRevenueDrippedEventBase(topicId TopicId, oldRevenue math.Int, newRevenue math.Int, dripAmount math.Int) proto.Message {
+// NewTopicFeeRevenueDrippedEventBase builds the event from the topic's revenue
+// before and after the drip. The drip amount is their difference, so the three
+// numbers the event carries always reconcile.
+func NewTopicFeeRevenueDrippedEventBase(topicId TopicId, oldRevenue math.Int, newRevenue math.Int) proto.Message {
 	return &EventTopicFeeRevenueDripped{
 		TopicId:    topicId,
 		OldRevenue: oldRevenue,
 		NewRevenue: newRevenue,
-		DripAmount: dripAmount,
+		DripAmount: oldRevenue.Sub(newRevenue),
 	}
 }
 
@@ -919,18 +962,17 @@ func NewReputerSubmissionWindowClosedEventBase(topicId TopicId, nonceBlockHeight
 	}
 }
 
-func NewTopicRewardForfeitedNoRewardNonceEventBase(topicId TopicId, epoch int64, amount math.Int) proto.Message {
-	return &EventTopicRewardForfeitedNoRewardNonce{
-		TopicId: topicId,
-		Epoch:   epoch,
-		Amount:  amount,
+// NewTopicRewardForfeitedEventBase builds the forfeit event. rewardNonce is kept
+// only for TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED and is zero for every
+// other reason.
+func NewTopicRewardForfeitedEventBase(topicId TopicId, epoch int64, reason TopicRewardForfeitReason, rewardNonce int64, amount math.Int) proto.Message {
+	if reason != TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED {
+		rewardNonce = 0
 	}
-}
-
-func NewTopicRewardForfeitedDistributionFailedEventBase(topicId TopicId, epoch int64, rewardNonce int64, amount math.Int) proto.Message {
-	return &EventTopicRewardForfeitedDistributionFailed{
+	return &EventTopicRewardForfeited{
 		TopicId:     topicId,
 		Epoch:       epoch,
+		Reason:      reason,
 		RewardNonce: rewardNonce,
 		Amount:      amount,
 	}

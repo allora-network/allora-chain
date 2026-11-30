@@ -237,10 +237,10 @@ func EmitNewWorkerUnregisteredEvent(ctx context.Context, topicId TopicId, worker
 	}
 }
 
-func EmitNewFundTopicEvent(ctx context.Context, topicId TopicId, funder string, amount cosmosMath.Int) {
+func EmitNewFundTopicEvent(ctx context.Context, topicId TopicId, funder string, amount, newRevenue cosmosMath.Int, source TopicFundSource) {
 	metrics.IncrProducerEventCount(metrics.FUND_TOPIC_EVENT)
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	err := sdkCtx.EventManager().EmitTypedEvent(NewFundTopicEventBase(topicId, funder, amount))
+	err := sdkCtx.EventManager().EmitTypedEvent(NewFundTopicEventBase(topicId, funder, amount, newRevenue, source))
 	if err != nil {
 		sdkCtx.Logger().Warn("Error emitting NewFundTopicEvent", "error", err)
 	}
@@ -444,6 +444,60 @@ func EmitNewTopicReputerWhitelistRemovedEvent(ctx context.Context, topicId Topic
 	}
 }
 
+func EmitNewGlobalForecasterWhitelistAddedEvent(ctx context.Context, address string) {
+	metrics.IncrProducerEventCount(metrics.GLOBAL_FORECASTER_WHITELIST_ADDED_EVENT)
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	err := sdkCtx.EventManager().EmitTypedEvent(NewGlobalForecasterWhitelistAddedEventBase(address))
+	if err != nil {
+		sdkCtx.Logger().Warn("Error emitting NewGlobalForecasterWhitelistAddedEvent", "error", err)
+	}
+}
+
+func EmitNewGlobalForecasterWhitelistRemovedEvent(ctx context.Context, address string) {
+	metrics.IncrProducerEventCount(metrics.GLOBAL_FORECASTER_WHITELIST_REMOVED_EVENT)
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	err := sdkCtx.EventManager().EmitTypedEvent(NewGlobalForecasterWhitelistRemovedEventBase(address))
+	if err != nil {
+		sdkCtx.Logger().Warn("Error emitting NewGlobalForecasterWhitelistRemovedEvent", "error", err)
+	}
+}
+
+func EmitNewTopicForecasterWhitelistEnabledEvent(ctx context.Context, topicId TopicId) {
+	metrics.IncrProducerEventCount(metrics.TOPIC_FORECASTER_WHITELIST_ENABLED_EVENT)
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicForecasterWhitelistEnabledEventBase(topicId))
+	if err != nil {
+		sdkCtx.Logger().Warn("Error emitting NewTopicForecasterWhitelistEnabledEvent", "error", err)
+	}
+}
+
+func EmitNewTopicForecasterWhitelistDisabledEvent(ctx context.Context, topicId TopicId) {
+	metrics.IncrProducerEventCount(metrics.TOPIC_FORECASTER_WHITELIST_DISABLED_EVENT)
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicForecasterWhitelistDisabledEventBase(topicId))
+	if err != nil {
+		sdkCtx.Logger().Warn("Error emitting NewTopicForecasterWhitelistDisabledEvent", "error", err)
+	}
+}
+
+func EmitNewTopicForecasterWhitelistAddedEvent(ctx context.Context, topicId TopicId, address string) {
+	metrics.IncrProducerEventCount(metrics.TOPIC_FORECASTER_WHITELIST_ADDED_EVENT)
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicForecasterWhitelistAddedEventBase(topicId, address))
+	if err != nil {
+		sdkCtx.Logger().Warn("Error emitting NewTopicForecasterWhitelistAddedEvent", "error", err)
+	}
+}
+
+func EmitNewTopicForecasterWhitelistRemovedEvent(ctx context.Context, topicId TopicId, address string) {
+	metrics.IncrProducerEventCount(metrics.TOPIC_FORECASTER_WHITELIST_REMOVED_EVENT)
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicForecasterWhitelistRemovedEventBase(topicId, address))
+	if err != nil {
+		sdkCtx.Logger().Warn("Error emitting NewTopicForecasterWhitelistRemovedEvent", "error", err)
+	}
+}
+
 func EmitNewActorEMAScoresSetEvent(ctx context.Context, actorType ActorType, nonceBlockHeight BlockHeight, scores []Score, activations map[string]bool) {
 	if len(scores) < 1 {
 		return
@@ -640,10 +694,10 @@ func EmitNewTopicWeightUpdatedAfterStakeChangeEvent(ctx context.Context, topicId
 	}
 }
 
-func EmitNewTopicFeeRevenueDrippedEvent(ctx context.Context, topicId TopicId, oldRevenue cosmosMath.Int, newRevenue cosmosMath.Int, dripAmount cosmosMath.Int) {
+func EmitNewTopicFeeRevenueDrippedEvent(ctx context.Context, topicId TopicId, oldRevenue cosmosMath.Int, newRevenue cosmosMath.Int) {
 	metrics.IncrProducerEventCount(metrics.TOPIC_FEE_REVENUE_DRIPPED_EVENT)
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicFeeRevenueDrippedEventBase(topicId, oldRevenue, newRevenue, dripAmount))
+	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicFeeRevenueDrippedEventBase(topicId, oldRevenue, newRevenue))
 	if err != nil {
 		sdkCtx.Logger().Warn("Error emitting TopicFeeRevenueDrippedEvent", "error", err)
 	}
@@ -668,27 +722,15 @@ func EmitNewWorkerSubmissionWindowClosedEvent(ctx context.Context, topicId Topic
 	}
 }
 
-// EmitNewTopicRewardForfeitedNoRewardNonceEvent notifies that a topic's
-// reward went back to the ecosystem account because the topic had no reward
-// nonce to settle it against.
-func EmitNewTopicRewardForfeitedNoRewardNonceEvent(ctx context.Context, topicId TopicId, epoch int64, amount cosmosMath.Int) {
-	metrics.IncrProducerEventCount(metrics.TOPIC_REWARD_FORFEITED_NO_REWARD_NONCE_EVENT)
+// EmitNewTopicRewardForfeitedEvent notifies that a topic's reward went back to
+// the ecosystem account. rewardNonce is read only for
+// TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED.
+func EmitNewTopicRewardForfeitedEvent(ctx context.Context, topicId TopicId, epoch int64, reason TopicRewardForfeitReason, rewardNonce int64, amount cosmosMath.Int) {
+	metrics.IncrProducerEventCount(metrics.TOPIC_REWARD_FORFEITED_EVENT)
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicRewardForfeitedNoRewardNonceEventBase(topicId, epoch, amount))
+	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicRewardForfeitedEventBase(topicId, epoch, reason, rewardNonce, amount))
 	if err != nil {
-		sdkCtx.Logger().Warn("Error emitting TopicRewardForfeitedNoRewardNonceEvent", "error", err)
-	}
-}
-
-// EmitNewTopicRewardForfeitedDistributionFailedEvent notifies that a topic's
-// reward went back to the ecosystem account because distributing and paying
-// it out to the topic's actors failed.
-func EmitNewTopicRewardForfeitedDistributionFailedEvent(ctx context.Context, topicId TopicId, epoch int64, rewardNonce int64, amount cosmosMath.Int) {
-	metrics.IncrProducerEventCount(metrics.TOPIC_REWARD_FORFEITED_DISTRIBUTION_FAILED_EVENT)
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	err := sdkCtx.EventManager().EmitTypedEvent(NewTopicRewardForfeitedDistributionFailedEventBase(topicId, epoch, rewardNonce, amount))
-	if err != nil {
-		sdkCtx.Logger().Warn("Error emitting TopicRewardForfeitedDistributionFailedEvent", "error", err)
+		sdkCtx.Logger().Warn("Error emitting TopicRewardForfeitedEvent", "error", err)
 	}
 }
 

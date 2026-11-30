@@ -197,6 +197,10 @@ func (s *TestSuite) WithBlockHeight(height int64) {
 	s.ctx = s.ctx.WithBlockHeight(height)
 }
 
+func (s *TestSuite) WithEventManager(em sdk.EventManagerI) {
+	s.ctx = s.ctx.WithEventManager(em)
+}
+
 const (
 	multiPerm  = "multiple permissions account"
 	randomPerm = "random permission"
@@ -1235,31 +1239,32 @@ func (s *TestSuite) MockTopicMsg() *types.CreateNewTopicRequest {
 	params, err := s.ParamsKeeper().GetParams(s.Ctx())
 	s.Require().NoError(err)
 	return &types.CreateNewTopicRequest{
-		Creator:                  topic.Creator,
-		Metadata:                 topic.Metadata,
-		LossMethod:               topic.LossMethod,
-		EpochLength:              topic.EpochLength,
-		GroundTruthLag:           topic.GroundTruthLag,
-		PNorm:                    topic.PNorm,
-		AlphaRegret:              topic.AlphaRegret,
-		AllowNegative:            topic.AllowNegative,
-		Epsilon:                  topic.Epsilon,
-		WorkerSubmissionWindow:   topic.WorkerSubmissionWindow,
-		MeritSortitionAlpha:      topic.MeritSortitionAlpha,
-		ActiveInfererQuantile:    topic.ActiveInfererQuantile,
-		ActiveForecasterQuantile: topic.ActiveForecasterQuantile,
-		ActiveReputerQuantile:    topic.ActiveReputerQuantile,
-		EnableWorkerWhitelist:    true,
-		EnableReputerWhitelist:   true,
-		CNorm:                    topic.CNorm,
-		TopicType:                topic.TopicType,
-		OutputArity:              topic.OutputArity,
-		RequireUnity:             topic.RequireUnity,
-		UnityTolerance:           topic.UnityTolerance,
-		MaxLabelsPerSubmission:   topic.MaxLabelsPerSubmission,
-		LabelWhitelist:           topic.LabelWhitelist,
-		LabelDefaultValue:        topic.LabelDefaultValue,
-		MaxTopInferersToReward:   params.MaxTopInferersToReward,
+		Creator:                   topic.Creator,
+		Metadata:                  topic.Metadata,
+		LossMethod:                topic.LossMethod,
+		EpochLength:               topic.EpochLength,
+		GroundTruthLag:            topic.GroundTruthLag,
+		PNorm:                     topic.PNorm,
+		AlphaRegret:               topic.AlphaRegret,
+		AllowNegative:             topic.AllowNegative,
+		Epsilon:                   topic.Epsilon,
+		WorkerSubmissionWindow:    topic.WorkerSubmissionWindow,
+		MeritSortitionAlpha:       topic.MeritSortitionAlpha,
+		ActiveInfererQuantile:     topic.ActiveInfererQuantile,
+		ActiveForecasterQuantile:  topic.ActiveForecasterQuantile,
+		ActiveReputerQuantile:     topic.ActiveReputerQuantile,
+		EnableWorkerWhitelist:     true,
+		EnableReputerWhitelist:    true,
+		EnableForecasterWhitelist: true,
+		CNorm:                     topic.CNorm,
+		TopicType:                 topic.TopicType,
+		OutputArity:               topic.OutputArity,
+		RequireUnity:              topic.RequireUnity,
+		UnityTolerance:            topic.UnityTolerance,
+		MaxLabelsPerSubmission:    topic.MaxLabelsPerSubmission,
+		LabelWhitelist:            topic.LabelWhitelist,
+		LabelDefaultValue:         topic.LabelDefaultValue,
+		MaxTopInferersToReward:    params.MaxTopInferersToReward,
 	}
 }
 
