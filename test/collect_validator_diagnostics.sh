@@ -5,6 +5,7 @@
 set +e
 
 log_dir="${1:?usage: collect_validator_diagnostics.sh LOG_DIR}"
+validator_number="${VALIDATOR_NUMBER:-3}"
 
 # Prints "unreachable" when the node gives no JSON and "absent" when the
 # field is missing, which is how an RPC error response looks.
@@ -14,7 +15,7 @@ rpc_field() {
   echo "${value:-unreachable}"
 }
 
-for i in 0 1 2; do
+for ((i = 0; i < validator_number; i++)); do
   port=$((26657 + i))
   echo "validator$i port=$port" \
     "status.latest_block_height=$(rpc_field "$port" status .result.sync_info.latest_block_height)" \
@@ -23,7 +24,8 @@ done
 docker ps -a
 
 mkdir -p "$log_dir"
-for node in validator0 validator1 validator2; do
+for ((i = 0; i < validator_number; i++)); do
+  node="validator$i"
   echo "=== $node ==="
   if ! docker inspect "$node" > /dev/null; then
     echo "no logs captured"
