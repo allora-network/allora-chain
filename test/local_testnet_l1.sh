@@ -247,17 +247,21 @@ echo "Populate validators.json with validators addresses"
 jq --compact-output --null-input '$ARGS.positional' --args -- "${validators[@]}" > ${LOCALNET_DATADIR}/validators.json
 
 # timeout_commit is 5s, so a 5s gap can sample the same height on a healthy chain.
-# Waiting longer than a commit interval and requiring every validator to advance
-# distinguishes a stuck node from a slow sample.
-first_height=$(curl -s http://localhost:$VALIDATORS_RPC_PORT_START/status|jq -r .result.sync_info.latest_block_height)
-echo "Got first height: $first_height from validator: http://localhost:$VALIDATORS_RPC_PORT_START"
+# Each validator is compared against its own first sample: a node that is ahead
+# but stalled must not pass on another node's baseline.
+heights=()
+for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
+    height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
+    heights+=("$height")
+    echo "Got first height: $height from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
+done
 sleep 12
 
 chain_status=0
 for ((v=0; v<$VALIDATOR_NUMBER; v++)); do
     height=$(curl -s http://localhost:$((VALIDATORS_RPC_PORT_START+v))/status|jq -r .result.sync_info.latest_block_height)
     echo "Got height: $height from validator: http://localhost:$((VALIDATORS_RPC_PORT_START+v))"
-    if [ "$height" -gt "$first_height" ]; then
+    if [ "$height" -gt "${heights[$v]}" ]; then
         chain_status=$((chain_status+1))
     fi
 done
