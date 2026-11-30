@@ -64,6 +64,9 @@ if [ -d "$LOCALNET_DATADIR" ]; then
             docker compose -f "$L1_COMPOSE" down
         fi
         rm -rf "$LOCALNET_DATADIR"
+    else
+        echo "Existing localnet left in place at $LOCALNET_DATADIR; delete it or rerun with LOCALNET_RESET=true."
+        exit 1
     fi
 fi
 mkdir -p $LOCALNET_DATADIR
