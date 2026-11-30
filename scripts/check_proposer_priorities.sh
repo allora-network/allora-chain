@@ -30,8 +30,8 @@
 #   several backends; the moniker printed for it comes from a separate /status request
 #   and may name a different backend than the one that answered /validators.
 #
-#   Requires curl and jq. Exits 0 when every endpoint agrees, 1 when they disagree,
-#   and 2 on bad arguments or missing tools.
+#   Requires curl and jq. Exits 0 when every endpoint agrees, 1 when they disagree or
+#   when any endpoint could not be compared, and 2 on bad arguments or missing tools.
 #
 # Reading the result
 #
@@ -39,6 +39,10 @@
 #   identical priorities. When there is more than one group, the script lists the
 #   validators whose priorities differ. The group that matches the nodes of most of
 #   the voting power is the healthy one; the other groups are wrong.
+#
+#   An endpoint that fails to answer is reported and left out of the comparison. A
+#   run that compared fewer endpoints than it was given, or none at all, exits 1:
+#   agreement among the endpoints that answered does not mean the rest agree.
 #
 # Fixing a network where nodes disagree
 #
@@ -135,6 +139,7 @@ fetch_priorities() {
 }
 
 groups=()
+failed=0
 n=0
 for rpc in "$@"; do
 	n=$((n + 1))
@@ -142,6 +147,7 @@ for rpc in "$@"; do
 	moniker=$(rpc_get "$rpc/status" 2>/dev/null | jq -r '.result.node_info.moniker' 2>/dev/null) || moniker="unknown"
 	if ! fetch_priorities "$rpc" "$file"; then
 		echo "$rpc: request failed"
+		failed=$((failed + 1))
 		continue
 	fi
 	group=""
@@ -158,12 +164,24 @@ for rpc in "$@"; do
 	echo "group $((group + 1))  $rpc  moniker=$moniker  validators=$(wc -l <"$file" | tr -d ' ')"
 done
 
-if [ ${#groups[@]} -le 1 ]; then
+if [ ${#groups[@]} -eq 0 ]; then
+	echo "no endpoint returned a validator set; nothing was compared"
+	exit 1
+fi
+
+if [ ${#groups[@]} -eq 1 ]; then
+	if [ "$failed" -ne 0 ]; then
+		echo "every endpoint that answered agrees, but $failed of $# could not be checked"
+		exit 1
+	fi
 	echo "all endpoints agree"
 	exit 0
 fi
 
 echo "endpoints disagree: ${#groups[@]} groups"
+if [ "$failed" -ne 0 ]; then
+	echo "$failed of $# endpoints could not be checked"
+fi
 for ((i = 1; i < ${#groups[@]}; i++)); do
 	echo "validators that differ between group 1 and group $((i + 1)) (address, group 1, group $((i + 1))):"
 	join -a1 -a2 -e missing -o 0,1.2,2.2 "${groups[0]}" "${groups[$i]}" | awk '$2 != $3'
