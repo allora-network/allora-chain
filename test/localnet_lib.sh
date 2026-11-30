@@ -19,8 +19,10 @@ is_registry_failure() {
 # attempt, since a rebuild cannot fix it.
 #
 # Each build is bounded by the remaining budget, so a hung registry cannot push the
-# total past BUILD_TIME_BUDGET_SECONDS. A timeout is a registry failure: the log of a
-# killed build carries no compile error, and a later attempt may succeed.
+# total past BUILD_TIME_BUDGET_SECONDS. A build that the timeout actually expired is
+# retried as a registry failure: its log carries no compile error, and a later
+# attempt may succeed. Raw 124/137 alone is not proof of expiry (a child can OOM),
+# so expiry is detected through timeout's own diagnostic.
 build_image_with_retry() {
     local log status attempt=1
     local start_seconds
@@ -34,13 +36,17 @@ build_image_with_retry() {
             echo "docker build failed: budget of ${BUILD_TIME_BUDGET_SECONDS}s exhausted after $((attempt - 1)) attempts" >&2
             return 1
         fi
-        timeout --signal=TERM --kill-after=10 "$remaining" docker build "$@" 2>&1 | tee "$log"
+        timeout --verbose --signal=TERM --kill-after=10 "$remaining" docker build "$@" 2>&1 | tee "$log"
         status=${PIPESTATUS[0]}
         if [ "$status" -eq 0 ]; then
             rm -f "$log"
             return 0
         fi
-        if [ "$status" -ne 124 ] && [ "$status" -ne 137 ] && ! is_registry_failure "$log"; then
+        local expired=false
+        if { [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; } && grep -aq '^timeout: sending signal' "$log"; then
+            expired=true
+        fi
+        if [ "$expired" != true ] && ! is_registry_failure "$log"; then
             rm -f "$log"
             echo "docker build failed (exit $status), not a registry error, not retrying" >&2
             return "$status"

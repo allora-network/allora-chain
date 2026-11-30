@@ -131,6 +131,14 @@ func TestBuildImageWithRetry(t *testing.T) {
 			env:           map[string]string{"BUILD_TIME_BUDGET_SECONDS": "-1"},
 		},
 		{
+			name:          "child 124 without a timeout expiry is not retried",
+			results:       []fakeDockerResult{{stderr: compileError, exitCode: 124}}, //nolint:exhaustruct_v5 // no stdout
+			wantCalls:     1,
+			wantFailed:    true,
+			wantInMessage: "not retrying",
+			env:           nil,
+		},
+		{
 			name:          "compile failure is not retried",
 			results:       []fakeDockerResult{{stderr: compileError, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     1,
