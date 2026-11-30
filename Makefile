@@ -121,7 +121,8 @@ duplicate-routes:
 	@echo "--> Running duplicate route linter"
 	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
 
-# Outside the repo, which has no .dockerignore, so the logs never enter an image build context.
+# Outside the repo so a later image build and workspace uploads do not pick the logs up.
+# .dockerignore already excludes /test/localnet/; this keeps the logs out of the tree entirely.
 INTEGRATION_LOG_DIR ?= $(patsubst %/,%,$(or $(TMPDIR),/tmp))/allora-integration-logs
 
 .PHONY: integration-test
