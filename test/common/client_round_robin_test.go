@@ -13,7 +13,7 @@ func nextNodeThroughCopy(m TestConfig) int64 {
 }
 
 func TestRoundRobinRotatesAcrossTestConfigCopies(t *testing.T) {
-	config := TestConfig{Client: newBarrierTestClient(t, RoundRobin, newFakeCometNode(t, 1, 1), newFakeCometNode(t, 1, 1), newFakeCometNode(t, 1, 1))} //nolint:exhaustruct // only the client is exercised
+	config := TestConfig{Client: newBarrierTestClient(t, RoundRobin, newFakeCometNode(t, 1, 1), newFakeCometNode(t, 1, 1), newFakeCometNode(t, 1, 1))} //nolint:exhaustruct_v5 // only the client is exercised
 
 	got := make([]int64, 0, 7)
 	for range 7 {

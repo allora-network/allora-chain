@@ -86,7 +86,7 @@ func TestBuildImageWithRetry(t *testing.T) {
 			"ERROR: failed to solve: process \"/bin/sh -c make install\" did not complete successfully: exit code: 2\n"
 		manifestMissing = "ERROR: failed to solve: docker.io/library/golang:0.0: not found\n"
 	)
-	success := fakeDockerResult{stdout: "built\n"} //nolint:exhaustruct // a zero exit and no stderr
+	success := fakeDockerResult{stdout: "built\n"} //nolint:exhaustruct_v5 // a zero exit and no stderr
 
 	tests := []struct {
 		name          string
@@ -96,31 +96,34 @@ func TestBuildImageWithRetry(t *testing.T) {
 		wantInMessage string
 		env           map[string]string
 	}{
-		{name: "first attempt succeeds", results: []fakeDockerResult{success}, wantCalls: 1, wantFailed: false, wantInMessage: ""},
+		{name: "first attempt succeeds", results: []fakeDockerResult{success}, wantCalls: 1, wantFailed: false, wantInMessage: "", env: nil},
 		{
 			name:          "rate limit then success",
-			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}, success}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}, success}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     2,
 			wantFailed:    false,
 			wantInMessage: "",
+			env:           nil,
 		},
 		{
 			name:          "gateway timeout then success",
-			results:       []fakeDockerResult{{stderr: gatewayTimeout, exitCode: 1}, success}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: gatewayTimeout, exitCode: 1}, success}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     2,
 			wantFailed:    false,
 			wantInMessage: "",
+			env:           nil,
 		},
 		{
 			name:          "registry never recovers",
-			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     4,
 			wantFailed:    true,
 			wantInMessage: "still failing after 4 attempts",
+			env:           nil,
 		},
 		{
 			name:          "deadline reached before the attempt cap",
-			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: rateLimited, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     1,
 			wantFailed:    true,
 			wantInMessage: "still failing after 1 attempts",
@@ -128,24 +131,27 @@ func TestBuildImageWithRetry(t *testing.T) {
 		},
 		{
 			name:          "compile failure is not retried",
-			results:       []fakeDockerResult{{stderr: compileError, exitCode: 1}}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: compileError, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     1,
 			wantFailed:    true,
 			wantInMessage: "not retrying",
+			env:           nil,
 		},
 		{
 			name:          "compile failure naming docker is not retried",
-			results:       []fakeDockerResult{{stderr: compileErrorNamingDocker, exitCode: 1}}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: compileErrorNamingDocker, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     1,
 			wantFailed:    true,
 			wantInMessage: "not retrying",
+			env:           nil,
 		},
 		{
 			name:          "missing image is not retried",
-			results:       []fakeDockerResult{{stderr: manifestMissing, exitCode: 1}}, //nolint:exhaustruct // no stdout
+			results:       []fakeDockerResult{{stderr: manifestMissing, exitCode: 1}}, //nolint:exhaustruct_v5 // no stdout
 			wantCalls:     1,
 			wantFailed:    true,
 			wantInMessage: "not retrying",
+			env:           nil,
 		},
 	}
 	for _, tt := range tests {
@@ -175,37 +181,37 @@ printf 'captured=[%s]' "$value"`
 	}{
 		{
 			name:       "clean address",
-			result:     fakeDockerResult{stdout: address + "\n"}, //nolint:exhaustruct // no stderr, zero exit
+			result:     fakeDockerResult{stdout: address + "\n"}, //nolint:exhaustruct_v5 // no stderr, zero exit
 			wantOut:    "captured=[" + address + "]",
 			wantFailed: false,
 		},
 		{
 			name:       "docker cli warning stays out of the value",
-			result:     fakeDockerResult{stdout: address + "\n", stderr: "WARNING: Your kernel does not support swap limit capabilities\n"}, //nolint:exhaustruct // zero exit
+			result:     fakeDockerResult{stdout: address + "\n", stderr: "WARNING: Your kernel does not support swap limit capabilities\n"}, //nolint:exhaustruct_v5 // zero exit
 			wantOut:    "captured=[" + address + "]",
 			wantFailed: false,
 		},
 		{
 			name:       "proto registration failure is named with a valid address on stdout",
-			result:     fakeDockerResult{stdout: address + "\n", stderr: protoWarning}, //nolint:exhaustruct // zero exit
+			result:     fakeDockerResult{stdout: address + "\n", stderr: protoWarning}, //nolint:exhaustruct_v5 // zero exit
 			wantOut:    "duplicate proto type registered",
 			wantFailed: true,
 		},
 		{
 			name:       "non-zero exit names the exit and stderr",
-			result:     fakeDockerResult{stderr: "key not found\n", exitCode: 3}, //nolint:exhaustruct // no stdout
+			result:     fakeDockerResult{stderr: "key not found\n", exitCode: 3}, //nolint:exhaustruct_v5 // no stdout
 			wantOut:    "failed getting faucet address (exit 3)",
 			wantFailed: true,
 		},
 		{
 			name:       "value that is not an address",
-			result:     fakeDockerResult{stdout: "not-an-address\n"}, //nolint:exhaustruct // no stderr, zero exit
+			result:     fakeDockerResult{stdout: "not-an-address\n"}, //nolint:exhaustruct_v5 // no stderr, zero exit
 			wantOut:    "invalid faucet address: 'not-an-address'",
 			wantFailed: true,
 		},
 		{
 			name:       "multi-line value",
-			result:     fakeDockerResult{stdout: address + "\nsecond line\n"}, //nolint:exhaustruct // no stderr, zero exit
+			result:     fakeDockerResult{stdout: address + "\nsecond line\n"}, //nolint:exhaustruct_v5 // no stderr, zero exit
 			wantOut:    "invalid faucet address",
 			wantFailed: true,
 		},
