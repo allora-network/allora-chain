@@ -37,9 +37,12 @@ UPGRADE_VERSION="${UPGRADE_VERSION:-"v0.18.0"}"
 DO_UPGRADE="${DO_UPGRADE:-"false"}"
 if [ "$DO_UPGRADE" == "true" ]; then
     DOCKERFILE="${DOCKERFILE:-"./Dockerfile.upgrade"}"
+    # The upgrade image builds several release binaries rather than one binary.
+    BUILD_TIME_BUDGET_SECONDS="${BUILD_TIME_BUDGET_SECONDS:-1200}"
 else
     DOCKERFILE="${DOCKERFILE:-"./Dockerfile.development"}"
 fi
+export BUILD_TIME_BUDGET_SECONDS
 
 ACCOUNTS_TOKENS=1000000
 ADDRESS_REGEX='^allo1[02-9ac-hj-np-z]{38}$'
