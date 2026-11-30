@@ -178,7 +178,7 @@ func newEventAudit(ctx context.Context, m testCommon.TestConfig) *eventAudit {
 	return &eventAudit{
 		ctx:           ctx,
 		m:             m,
-		nodes:         newAuditNodes(&m.Client),
+		nodes:         newAuditNodes(m.Client),
 		violations:    nil,
 		coverage:      make(map[string]int),
 		skipped:       make(map[string]int),
