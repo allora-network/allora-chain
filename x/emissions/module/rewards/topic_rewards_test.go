@@ -275,16 +275,18 @@ func (s *RewardsTestSuite) TestGetAndUpdateActiveTopicWeightsSkipsRefusedReactiv
 	refused := statusEvents[0]
 	weightEvents := typedEvents[*types.EventTopicWeightUpdated](em)
 	s.Require().Len(weightEvents, 1)
-	// The compared weight is recomputed from the state the epoch path just wrote.
-	compared, err := s.TopicKeeper().GetTopicWeightFromTopicId(s.Ctx(), lightTopic.Id)
+	// The slot check uses the weight the epoch pass just stored. A fresh read
+	// sees the dripped revenue and is a different number.
+	epochWeight := weightEvents[0].NewWeight
+	reread, err := s.TopicKeeper().GetTopicWeightFromTopicId(s.Ctx(), lightTopic.Id)
 	s.Require().NoError(err)
-	s.Require().False(compared.Equal(weightEvents[0].NewWeight), "the compared weight must differ from the caller's for this pin to tell them apart")
-	s.Require().True(compared.Lt(lowestAtNextBlock.Weight))
+	s.Require().False(reread.Equal(epochWeight), "the fresh read must differ from the epoch weight for this pin to tell them apart")
+	s.Require().True(epochWeight.Lt(lowestAtNextBlock.Weight))
 
 	s.Require().Equal(lightTopic.Id, refused.TopicId)
 	s.Require().False(refused.IsActive)
 	s.Require().Equal(types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_REACTIVATION_FAILED, refused.Reason)
-	s.Require().True(compared.Equal(refused.Weight), "expected weight %s, got %s", compared.String(), refused.Weight.String())
+	s.Require().True(epochWeight.Equal(refused.Weight), "expected weight %s, got %s", epochWeight.String(), refused.Weight.String())
 	s.Require().True(params.MinTopicWeight.Equal(refused.MinWeight), "expected min %s, got %s", params.MinTopicWeight.String(), refused.MinWeight.String())
 	s.Require().True(lowestAtNextBlock.Weight.Equal(refused.ThresholdWeight), "expected threshold %s, got %s", lowestAtNextBlock.Weight.String(), refused.ThresholdWeight.String())
 
@@ -356,9 +358,10 @@ func (s *RewardsTestSuite) TestGetAndUpdateActiveTopicWeightsReportsEpochEvictio
 
 	weightEvents := typedEvents[*types.EventTopicWeightUpdated](em)
 	s.Require().Len(weightEvents, 1)
-	compared, err := s.TopicKeeper().GetTopicWeightFromTopicId(s.Ctx(), heavyTopic.Id)
+	epochWeight := weightEvents[0].NewWeight
+	reread, err := s.TopicKeeper().GetTopicWeightFromTopicId(s.Ctx(), heavyTopic.Id)
 	s.Require().NoError(err)
-	s.Require().False(compared.Equal(weightEvents[0].NewWeight), "the compared weight must differ from the caller's for this pin to tell them apart")
+	s.Require().False(reread.Equal(epochWeight), "the fresh read must differ from the epoch weight for this pin to tell them apart")
 
 	statusEvents := typedEvents[*types.EventTopicStatusChanged](em)
 	s.Require().Len(statusEvents, 2)
@@ -369,12 +372,12 @@ func (s *RewardsTestSuite) TestGetAndUpdateActiveTopicWeightsReportsEpochEvictio
 	s.Require().Equal(types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_EVICTED_BY_HIGHER_WEIGHT, evicted.Reason)
 	s.Require().True(lowest.Weight.Equal(evicted.Weight), "expected weight %s, got %s", lowest.Weight.String(), evicted.Weight.String())
 	s.Require().True(params.MinTopicWeight.Equal(evicted.MinWeight), "expected min %s, got %s", params.MinTopicWeight.String(), evicted.MinWeight.String())
-	s.Require().True(compared.Equal(evicted.ThresholdWeight), "expected threshold %s, got %s", compared.String(), evicted.ThresholdWeight.String())
+	s.Require().True(epochWeight.Equal(evicted.ThresholdWeight), "expected threshold %s, got %s", epochWeight.String(), evicted.ThresholdWeight.String())
 
 	s.Require().Equal(heavyTopic.Id, took.TopicId)
 	s.Require().True(took.IsActive)
 	s.Require().Equal(types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_REACTIVATED, took.Reason)
-	s.Require().True(compared.Equal(took.Weight), "expected weight %s, got %s", compared.String(), took.Weight.String())
+	s.Require().True(epochWeight.Equal(took.Weight), "expected weight %s, got %s", epochWeight.String(), took.Weight.String())
 	s.Require().True(params.MinTopicWeight.Equal(took.MinWeight), "expected min %s, got %s", params.MinTopicWeight.String(), took.MinWeight.String())
 	s.Require().True(lowest.Weight.Equal(took.ThresholdWeight), "expected threshold %s, got %s", lowest.Weight.String(), took.ThresholdWeight.String())
 }
