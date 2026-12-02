@@ -38,8 +38,9 @@ type SimulationData struct {
 	topicReputersWhitelist           *testcommon.RandomKeyMap[TopicWhitelistEntry, struct{}]
 	topicForecastersWhitelist        *testcommon.RandomKeyMap[TopicWhitelistEntry, struct{}]
 
-	failOnErr bool
-	mode      fuzzcommon.SimulationMode
+	failOnErr     bool
+	mode          fuzzcommon.SimulationMode
+	topicCreation fuzzcommon.ResolvedTopicCreation
 }
 
 // String is the stringer for SimulationData
