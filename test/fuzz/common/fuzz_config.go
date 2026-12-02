@@ -94,6 +94,7 @@ type FuzzConfigJson struct {
 	NumActors         int               `json:"numActors"`
 	EpochLength       int               `json:"epochLength"`
 	InitialSetup      InitialSetup      `json:"initialSetup"`
+	TopicCreation     TopicCreation     `json:"topicCreation"`
 }
 
 // struct that holds the config for fuzz tests
@@ -110,6 +111,7 @@ type FuzzConfig struct {
 	TestConfig        *testcommon.TestConfig
 	TransitionWeights TransitionWeights
 	InitialSetup      InitialSetup
+	TopicCreation     ResolvedTopicCreation
 }
 
 // helper function to look up the simulation mode from the environment variable key
@@ -234,6 +236,7 @@ func GetFuzzConfig(t *testing.T) FuzzConfig {
 	alternateWeight := 20
 	transitionWeights := GetHardCodedTransitionWeights()
 	initialSetup := GetHardCodedInitialSetup()
+	topicCreation := DefaultRegressionTopic()
 
 	// get values from config.json
 	var jsonConfig *FuzzConfigJson = nil
@@ -264,6 +267,10 @@ func GetFuzzConfig(t *testing.T) FuzzConfig {
 		alternateWeight = jsonConfig.AlternateWeight
 		transitionWeights = jsonConfig.TransitionWeights
 		initialSetup = jsonConfig.InitialSetup
+		topicCreation, err = jsonConfig.TopicCreation.Resolve()
+		if err != nil {
+			t.Fatalf("FuzzConfig: topicCreation: %v", err)
+		}
 	} else {
 		t.Log("No config.json found, proceeding without config.json values")
 	}
@@ -328,6 +335,7 @@ func GetFuzzConfig(t *testing.T) FuzzConfig {
 		TestConfig:        &testCommonConfig,
 		TransitionWeights: transitionWeights,
 		InitialSetup:      initialSetup,
+		TopicCreation:     topicCreation,
 	}
 
 }

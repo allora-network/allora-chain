@@ -8,6 +8,7 @@ import (
 
 	alloraMath "github.com/allora-network/allora-chain/math"
 	testcommon "github.com/allora-network/allora-chain/test/common"
+	fuzzcommon "github.com/allora-network/allora-chain/test/fuzz/common"
 	emissionstypes "github.com/allora-network/allora-chain/x/emissions/types"
 )
 
@@ -30,16 +31,20 @@ func createTopic(
 		return false
 	}
 
+	spec := data.topicCreation
+	if spec.TopicType == emissionstypes.TopicType_TOPIC_TYPE_UNSPECIFIED {
+		spec = fuzzcommon.DefaultRegressionTopic()
+	}
 	createTopicRequest := &emissionstypes.CreateNewTopicRequest{
 		MaxTopInferersToReward:    paramsResp.Params.MaxTopInferersToReward,
 		Creator:                   actor.addr,
 		Metadata:                  fmt.Sprintf("Created topic iteration %d", iteration),
-		LossMethod:                "mse",
+		LossMethod:                spec.LossMethod,
 		EpochLength:               data.epochLength,
 		GroundTruthLag:            data.epochLength,
 		PNorm:                     alloraMath.NewDecFromInt64(3),
 		AlphaRegret:               alloraMath.MustNewDecFromString("0.1"),
-		AllowNegative:             true,
+		AllowNegative:             spec.AllowNegative,
 		Epsilon:                   alloraMath.MustNewDecFromString("0.01"),
 		WorkerSubmissionWindow:    10,
 		MeritSortitionAlpha:       alloraMath.MustNewDecFromString("0.1"),
@@ -50,14 +55,14 @@ func createTopic(
 		EnableReputerWhitelist:    true,
 		EnableForecasterWhitelist: true,
 		CNorm:                     alloraMath.MustNewDecFromString("0.75"),
-		TopicType:                 emissionstypes.TopicType_TOPIC_TYPE_REGRESSION,
-		OutputArity:               emissionstypes.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
-		RequireUnity:              false,
-		UnityTolerance:            alloraMath.Dec{},
-		MaxLabelsPerSubmission:    emissionstypes.DefaultMaxLabelsPerSubmission,
-		LabelWhitelist:            nil,
-		LabelDefaultValue:         alloraMath.ZeroDec(),
-		LabelCaseSensitive:        true,
+		TopicType:                 spec.TopicType,
+		OutputArity:               spec.OutputArity,
+		RequireUnity:              spec.RequireUnity,
+		UnityTolerance:            spec.UnityTolerance,
+		MaxLabelsPerSubmission:    spec.MaxLabelsPerSubmission,
+		LabelWhitelist:            spec.LabelWhitelist,
+		LabelDefaultValue:         spec.LabelDefaultValue,
+		LabelCaseSensitive:        spec.LabelCaseSensitive,
 	}
 
 	txResp, err := m.Client.BroadcastTx(ctx, actor.acc, createTopicRequest)
@@ -87,7 +92,8 @@ func createTopic(
 	data.enableTopicWorkersWhitelist(createTopicResponse.TopicId)
 	data.enableTopicReputersWhitelist(createTopicResponse.TopicId)
 	data.enableTopicForecastersWhitelist(createTopicResponse.TopicId)
-	iterSuccessLog(m.T, iteration, actor, "created topic", createTopicResponse.TopicId)
+	iterSuccessLog(m.T, iteration, actor, "created topic", createTopicResponse.TopicId,
+		"type", spec.TopicType.String(), "arity", spec.OutputArity.String(), "labels", spec.LabelWhitelist)
 	return true
 }
 

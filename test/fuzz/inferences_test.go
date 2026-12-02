@@ -8,6 +8,7 @@ import (
 	cosmossdk_io_math "cosmossdk.io/math"
 	alloraMath "github.com/allora-network/allora-chain/math"
 	testcommon "github.com/allora-network/allora-chain/test/common"
+	fuzzcommon "github.com/allora-network/allora-chain/test/fuzz/common"
 	emissionstypes "github.com/allora-network/allora-chain/x/emissions/types"
 	"github.com/cosmos/cosmos-sdk/types/tx/signing"
 	"github.com/stretchr/testify/require"
@@ -176,7 +177,7 @@ func createAndSendWorkerPayloads(
 ) (success bool) {
 	// Get Bundles
 	for _, worker := range workers {
-		workerData := createWorkerDataBundle(m, topic.Id, workerNonce, worker, workers)
+		workerData := createWorkerDataBundle(m, topic, workerNonce, worker, workers)
 		success = sendWorkerPayload(m, data, worker, workerData, iteration)
 		if !success {
 			return false
@@ -188,7 +189,7 @@ func createAndSendWorkerPayloads(
 // create inferences and forecasts for a worker
 func createWorkerDataBundle(
 	m *testcommon.TestConfig,
-	topicId uint64,
+	topic *emissionstypes.Topic,
 	blockHeight int64,
 	inferer Actor,
 	workers []Actor,
@@ -202,9 +203,8 @@ func createWorkerDataBundle(
 		})
 	}
 	infererAddress := inferer.addr
-	infererValue := alloraMath.MustNewBoundedExp40Dec(alloraMath.NewDecFromInt64(int64(m.Client.Rand.Intn(300) + 3000)))
-	// Single-arity submissions must carry the canonical sentinel label.
-	infererValues := []*emissionstypes.InputLabeledValue{{Label: emissionstypes.SingleArityCanonicalLabel, Value: infererValue}}
+	infererValue, infererValues := inferenceValuesForTopic(m, topic)
+	topicId := topic.Id
 
 	workerDataBundle := &emissionstypes.InputWorkerDataBundle{
 		Worker: infererAddress,
@@ -246,6 +246,35 @@ func createWorkerDataBundle(
 	workerDataBundle.Pubkey = hex.EncodeToString(workerPublicKeyBytes)
 
 	return workerDataBundle
+}
+
+// inferenceValuesForTopic builds the labeled inference a worker submits.
+// Single-arity topics carry the canonical label y and a scalar.
+// Multi-arity topics carry one probability per whitelist label. The shares sum
+// to 1, which satisfies a topic that requires unity. An empty whitelist is
+// unrestricted, so the payload uses the triple-barrier labels.
+func inferenceValuesForTopic(
+	m *testcommon.TestConfig,
+	topic *emissionstypes.Topic,
+) (alloraMath.BoundedExp40Dec, []*emissionstypes.InputLabeledValue) {
+	if topic.OutputArity != emissionstypes.TopicOutputArity_TOPIC_OUTPUT_ARITY_MULTI {
+		infererValue := alloraMath.MustNewBoundedExp40Dec(alloraMath.NewDecFromInt64(int64(m.Client.Rand.Intn(300) + 3000)))
+		return infererValue, []*emissionstypes.InputLabeledValue{{
+			Label: emissionstypes.SingleArityCanonicalLabel,
+			Value: infererValue,
+		}}
+	}
+	labels := fuzzcommon.LabelsForMultiTopic(*topic)
+	shares, err := fuzzcommon.UnityShares(len(labels))
+	require.NoError(m.T, err, "multi-arity inference shares")
+	values := make([]*emissionstypes.InputLabeledValue, len(labels))
+	for i, label := range labels {
+		values[i] = &emissionstypes.InputLabeledValue{
+			Label: label,
+			Value: alloraMath.MustNewBoundedExp40Dec(shares[i]),
+		}
+	}
+	return alloraMath.MustNewBoundedExp40Dec(shares[0]), values
 }
 
 // Send worker payload, from worker address (which should exist in the keyring)
