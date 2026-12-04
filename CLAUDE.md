@@ -77,3 +77,11 @@ This applies to comments you **copy, move, or inherit** as well — e.g. while r
 Refer to other code by its symbol (function/type name) — that lives in the repo and stays meaningful — rather than by ticket or PR.
 
 Comments describe the code that **stays**, never the code that was removed. When a concept is dropped (a sentinel value, a fallback, a resolution step), delete every mention of it — do not write "X is not a sentinel" or "no value means default"; naming a dead concept keeps it alive for the reader. Do not contrast with other fields, files, or versions ("this matches Y", "unlike genesis") unless the contrast is required to understand the code. Keep comments short; when in doubt, delete — a missing comment is cheaper than a confusing one.
+
+## Dependencies & Runbooks
+
+Cross-service upstream and downstream dependencies for this repository are tracked in `allora-network/service-dependency-runbooks` (`allora-chain.md`).
+
+- Before changing any public API, schema, event, proto, auth, secret, config, or deployment contract, read `allora-network/service-dependency-runbooks/allora-chain.md` (and any operational runbooks in this repository).
+- If a change adds, removes, or alters an upstream/downstream dependency or cross-service contract, you **must** update `allora-network/service-dependency-runbooks` in the same piece of work.
+- If a change alters how this service is deployed, operated, migrated, or recovered, you **must** update this repository's runbooks in the same PR.
