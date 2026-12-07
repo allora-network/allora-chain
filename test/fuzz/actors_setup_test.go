@@ -129,8 +129,9 @@ func simulateSetUp(
 		topicReputersWhitelist:           topicReputersWhitelist,
 		topicForecastersWhitelist:        topicForecastersWhitelist,
 
-		mode:      mode,
-		failOnErr: false,
+		mode:          mode,
+		failOnErr:     false,
+		topicCreation: fuzzcommon.DefaultRegressionTopic(),
 	}
 	// if we're in manual mode or behaving mode we want to fail on errors
 	if mode == fuzzcommon.Manual || mode == fuzzcommon.Behave {

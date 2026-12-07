@@ -53,6 +53,7 @@ func simulate(f *fuzzcommon.FuzzConfig) {
 		f.Mode,
 		f.Seed,
 	)
+	simulationData.topicCreation = f.TopicCreation
 	if f.Mode == fuzzcommon.Manual {
 		simulateManual(f.TestConfig, faucet, simulationData)
 	} else {
