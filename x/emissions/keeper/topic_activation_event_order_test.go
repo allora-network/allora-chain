@@ -124,17 +124,17 @@ func (s *KeeperTestSuite) assertFailedActivationEmitsNoStatusEvents(scenario fai
 		))
 
 		s.Require().NoError(s.StakingKeeper().SetTopicStake(ctx, challengerId, cosmosMath.NewInt(200)))
+		var err error
+		weight, err = s.TopicKeeper().GetTopicWeightFromTopicId(ctx, challengerId)
+		s.Require().NoError(err)
 		s.Require().NoError(s.TopicKeeper().ActivateTopic(
 			ctx,
 			challengerId,
 			types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_UNSPECIFIED,
-			alloraMath.ZeroDec(),
+			weight,
 			alloraMath.ZeroDec(),
 		))
 		previousSchedule = ctx.BlockHeight() + epochLength
-		var err error
-		weight, err = s.TopicKeeper().GetTopicWeightFromTopicId(ctx, challengerId)
-		s.Require().NoError(err)
 		s.WithBlockHeight(epochLength)
 		ctx = s.Ctx()
 	}

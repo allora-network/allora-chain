@@ -60,6 +60,18 @@ func (k *TopicKeeper) PruneTopicActivationDataAtBlock(ctx context.Context, block
 }
 
 func (k *TopicKeeper) ResetLowestActiveTopicWeightAtBlock(ctx context.Context, block BlockHeight) error {
+	return k.resetLowestActiveTopicWeightAtBlock(ctx, block, 0, alloraMath.ZeroDec())
+}
+
+// resetLowestActiveTopicWeightAtBlock records the lowest slot weight at block.
+// heldTopicId's heldWeight, when it is not zero, is the weight the admission
+// just decided for that topic. Every other topic contributes weightHeldForSlot.
+func (k *TopicKeeper) resetLowestActiveTopicWeightAtBlock(
+	ctx context.Context,
+	block BlockHeight,
+	heldTopicId TopicId,
+	heldWeight alloraMath.Dec,
+) error {
 	activeTopicIds, err := k.GetActiveTopicIdsAtBlock(ctx, block)
 	if err != nil {
 		return errorsmod.Wrap(err, "failed to get active topic ids at block")
@@ -73,9 +85,18 @@ func (k *TopicKeeper) ResetLowestActiveTopicWeightAtBlock(ctx context.Context, b
 	lowestWeight := alloraMath.NewDecFromInt64(0)
 	idOfLowestWeightTopic := uint64(0)
 	for _, topicId := range activeTopicIds.TopicIds {
-		weight, err := k.GetTopicWeightFromTopicId(ctx, topicId)
-		if err != nil {
-			continue
+		var weight alloraMath.Dec
+		var skip bool
+		if topicId == heldTopicId && !heldWeight.IsZero() {
+			weight = heldWeight
+		} else {
+			weight, skip, err = k.weightHeldForSlot(ctx, topicId)
+			if err != nil {
+				return err
+			}
+			if skip {
+				continue
+			}
 		}
 		if weight.Lt(lowestWeight) || firstIter {
 			lowestWeight = weight
@@ -90,6 +111,29 @@ func (k *TopicKeeper) ResetLowestActiveTopicWeightAtBlock(ctx context.Context, b
 		return errorsmod.Wrap(err, "failed to set block to lowest active topic weight")
 	}
 	return nil
+}
+
+// weightHeldForSlot is the weight a topic defends its slot with. A fresh read is
+// that weight, so fee revenue added since the epoch is included. Once fee revenue
+// has dripped to zero the fresh read is zero, and the weight stored by the epoch
+// pass or a stake change is the defense. skip is set when the fresh read fails
+// and the topic has nothing stored.
+func (k *TopicKeeper) weightHeldForSlot(ctx context.Context, topicId TopicId) (alloraMath.Dec, bool, error) {
+	previous, noPrior, err := k.GetPreviousTopicWeight(ctx, topicId)
+	if err != nil {
+		return alloraMath.Dec{}, false, errorsmod.Wrap(err, "failed to get previous topic weight")
+	}
+	live, err := k.GetTopicWeightFromTopicId(ctx, topicId)
+	if err != nil {
+		if noPrior {
+			return alloraMath.Dec{}, true, nil
+		}
+		return previous, false, nil
+	}
+	if live.IsZero() && !noPrior {
+		return previous, false, nil
+	}
+	return live, false, nil
 }
 
 // inactivateTopicWithoutMinWeightReset sets a topic to inactive if the topic exists and is
@@ -242,7 +286,7 @@ func (e *topicRefusedError) Unwrap() error {
 
 // Adds the topic to the block, evicting the block's lowest-weight topic when the block is
 // full. The activation event carries the caller's weight and minimum into a free slot, and
-// the compared weight and the block's lowest weight when the topic took a full block's slot.
+// the caller's weight and the block's lowest weight when the topic took a full block's slot.
 // A refusal returns a topicRefusedError. The returned emitter publishes the eviction event,
 // if any, before the activation event; the caller must invoke it only after every write of
 // the activation has succeeded.
@@ -282,10 +326,9 @@ func (k *TopicKeeper) addTopicToActiveSetRespectingLimitsWithoutMinWeightReset(
 			return nil, err
 		}
 
-		weightAtLimit, err := k.GetTopicWeightFromTopicId(ctx, topicId)
-		if err != nil {
-			return nil, err
-		}
+		// The caller already decided this weight. The epoch pass stores it and then
+		// drips fee revenue, so a fresh read would move it again and can be zero.
+		weightAtLimit := weight
 
 		if weightAtLimit.Lt(lowestWeight.Weight) {
 			sdkCtx.Logger().Warn("Topic cannot be activated due to less than lowest weight at block", "topicId", topicId, "block", block)
@@ -618,8 +661,8 @@ func (k *TopicKeeper) activateTopicAndResetLowestWeightAtBlock(
 		return nil, errorsmod.Wrap(err, "failed to set topic to next possible churning block")
 	}
 
-	// Reset lowest weight
-	err = k.ResetLowestActiveTopicWeightAtBlock(ctx, epochEndBlock)
+	// Reset lowest weight. The caller's weight is the one this admission decided on.
+	err = k.resetLowestActiveTopicWeightAtBlock(ctx, epochEndBlock, topicId, weight)
 	if err != nil {
 		sdkCtx.Logger().Warn("Failed to reset lowest weight at next epoch", "topicId", topicId, "epochEndBlock", epochEndBlock, "error", err)
 		return nil, errorsmod.Wrap(err, "failed to reset lowest weight at block")
