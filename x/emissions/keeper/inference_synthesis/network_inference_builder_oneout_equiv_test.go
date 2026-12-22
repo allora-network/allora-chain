@@ -204,7 +204,10 @@ type oneOutArgsSpec struct {
 	numLabels              int
 }
 
-func defaultOneOutArgsSpec() oneOutArgsSpec {
+// emptyOneOutArgsSpec returns a spec with every input absent and a single label.
+// Tests that construct every input themselves, such as the randomized equivalence
+// test, start from it so they inherit no fixture values.
+func emptyOneOutArgsSpec() oneOutArgsSpec {
 	return oneOutArgsSpec{
 		inferers:               nil,
 		infererValues:          nil,
@@ -218,6 +221,25 @@ func defaultOneOutArgsSpec() oneOutArgsSpec {
 		nilLabelRegistry:       false,
 		numLabels:              1,
 	}
+}
+
+// defaultOneOutArgsSpec returns a freshly allocated single-label sparse baseline:
+// four inferers with inferences and regrets, and two forecasters each forecasting
+// two of them, so every forecaster has at least two non-participating inferers.
+// Table cases override only the fields their scenario changes.
+func defaultOneOutArgsSpec() oneOutArgsSpec {
+	inferers := []string{"inferer0", "inferer1", "inferer2", "inferer3"}
+	forecasters := []string{"forecaster0", "forecaster1"}
+
+	spec := emptyOneOutArgsSpec()
+	spec.inferers = inferers
+	spec.infererValues = uniformInfererValues(inferers, 1, 100)
+	spec.infererRegrets = uniformInfererRegrets(inferers, "0.1")
+	spec.forecasters = forecasters
+	spec.forecasts = spreadForecast(forecasters, inferers, 2)
+	spec.forecasterRegrets = map[string]string{}
+	spec.networkCombinedLoss = decPtr("100")
+	return spec
 }
 
 func buildOneOutArgsFromSpec(spec oneOutArgsSpec) inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs {
@@ -364,6 +386,130 @@ func constantLossForecast(forecasters, inferers []string, forecastSize int, loss
 	return out
 }
 
+// oneOutPairWarningMsg is the warning both implementations log when the
+// forecast-implied pipeline fails for a (forecaster, withheld inferer) pair.
+const oneOutPairWarningMsg = "Error calculating forecast implied inference for:"
+
+// oneOutPairWarning is one captured per-pair failure warning.
+type oneOutPairWarning struct {
+	msg             string
+	forecaster      string
+	withheldInferer string
+	errText         string
+}
+
+// pairWarningCapturingLogger records every per-pair failure warning, in order, so
+// tests can assert the optimized implementation warns for exactly the same pairs,
+// in the same order and with the same error, as the reference implementation.
+type pairWarningCapturingLogger struct {
+	log.Logger
+	warnings *[]oneOutPairWarning
+}
+
+func (l pairWarningCapturingLogger) Warn(msg string, keyVals ...interface{}) {
+	if msg == oneOutPairWarningMsg {
+		warning := oneOutPairWarning{msg: msg}
+		for i := 0; i+1 < len(keyVals); i += 2 {
+			switch keyVals[i] {
+			case "forecaster":
+				warning.forecaster = fmt.Sprint(keyVals[i+1])
+			case "withheldInferer":
+				warning.withheldInferer = fmt.Sprint(keyVals[i+1])
+			case "error":
+				warning.errText = fmt.Sprint(keyVals[i+1])
+			}
+		}
+		*l.warnings = append(*l.warnings, warning)
+	}
+	l.Logger.Warn(msg, keyVals...)
+}
+
+// requireExtremeRegretZeroWeights asserts the fixture's intended condition for
+// every forecaster: the derived inferer regrets (NetworkCombinedLoss minus the
+// forecasted loss) include both positive and negative values, the regret-informed
+// weights over the full inferer set give some forecasted inferer zero weight and
+// some nonzero weight, and at least two listed inferers are absent from the
+// forecast so the full-set base value is reused for more than one withheld inferer.
+// It then checks that every reused base entry equals the reference output.
+func requireExtremeRegretZeroWeights(
+	t *testing.T,
+	args inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs,
+	expected, actual []*emissionstypes.OneOutInfererForecasterValue,
+) {
+	t.Helper()
+	for _, forecaster := range args.Forecasters {
+		forecast := args.ForecasterToForecast[forecaster]
+		require.NotNil(t, forecast, "forecaster %s has no forecast", forecaster)
+
+		forecasted := make(map[string]struct{}, len(forecast.ForecastElements))
+		derivedRegrets := make(map[string]*alloraMath.Dec, len(forecast.ForecastElements))
+		hasPositive, hasNegative := false, false
+		for _, element := range forecast.ForecastElements {
+			forecasted[element.Inferer] = struct{}{}
+			regret, err := (*args.NetworkCombinedLoss).Sub(element.Value)
+			require.NoError(t, err)
+			hasPositive = hasPositive || regret.Gt(alloraMath.ZeroDec())
+			hasNegative = hasNegative || regret.Lt(alloraMath.ZeroDec())
+			derivedRegrets[element.Inferer] = &regret
+		}
+		require.True(t, hasPositive, "forecaster %s: no positive derived regret", forecaster)
+		require.True(t, hasNegative, "forecaster %s: no negative derived regret", forecaster)
+
+		weights, err := inferencesynthesis.CalcWeightsGivenWorkers(inferencesynthesis.CalcWeightsGivenWorkersArgs{
+			Logger:                 log.NewNopLogger(),
+			Inferers:               args.Inferers,
+			Forecasters:            []string{forecaster},
+			InfererToRegret:        derivedRegrets,
+			ForecasterToRegret:     map[string]*alloraMath.Dec{},
+			EpsilonTopic:           args.EpsilonTopic,
+			PNorm:                  args.PNorm,
+			CNorm:                  args.CNorm,
+			RegretScalePlusEpsilon: args.RegretScalePlusEpsilon,
+		})
+		require.NoError(t, err)
+		hasZero, hasNonzero := false, false
+		for inferer := range forecasted {
+			weight, ok := weights.Inferers[inferer]
+			require.True(t, ok, "forecaster %s: no weight for %s", forecaster, inferer)
+			if weight.IsZero() {
+				hasZero = true
+			} else {
+				hasNonzero = true
+			}
+		}
+		require.True(t, hasZero, "forecaster %s: no forecasted inferer has zero weight", forecaster)
+		require.True(t, hasNonzero, "forecaster %s: every forecasted inferer has zero weight", forecaster)
+
+		nonParticipants := make([]string, 0, len(args.Inferers))
+		for _, inferer := range args.Inferers {
+			if _, ok := forecasted[inferer]; !ok {
+				nonParticipants = append(nonParticipants, inferer)
+			}
+		}
+		require.GreaterOrEqual(t, len(nonParticipants), 2,
+			"forecaster %s: base value must be reused for at least two withheld inferers", forecaster)
+
+		for _, withheld := range nonParticipants {
+			var expectedEntry, actualEntry *emissionstypes.OneOutInfererForecasterValue
+			for i := range expected {
+				if expected[i].Forecaster == forecaster && expected[i].WithheldInferer == withheld {
+					expectedEntry = expected[i]
+				}
+			}
+			for i := range actual {
+				if actual[i].Forecaster == forecaster && actual[i].WithheldInferer == withheld {
+					actualEntry = actual[i]
+				}
+			}
+			require.NotNil(t, expectedEntry, "forecaster %s withheld %s: no reference entry", forecaster, withheld)
+			require.NotNil(t, actualEntry, "forecaster %s withheld %s: no optimized entry", forecaster, withheld)
+			requireEqualOneOutForecasterValues(t,
+				[]*emissionstypes.OneOutInfererForecasterValue{expectedEntry},
+				[]*emissionstypes.OneOutInfererForecasterValue{actualEntry})
+		}
+	}
+}
+
 func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 	inferers4 := []string{"inferer0", "inferer1", "inferer2", "inferer3"}
 	inferers6 := []string{"inferer0", "inferer1", "inferer2", "inferer3", "inferer4", "inferer5"}
@@ -373,17 +519,20 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 	cases := []struct {
 		name   string
 		mutate func(s *oneOutArgsSpec)
+		// wantPairWarnings is the number of per-pair failure warnings each
+		// implementation must log; both must also log them identically.
+		wantPairWarnings int
+		// check, when set, runs extra scenario-specific assertions.
+		check func(
+			t *testing.T,
+			args inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs,
+			expected, actual []*emissionstypes.OneOutInfererForecasterValue,
+		)
 	}{
 		{
 			name: "single label sparse forecasts",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
 				s.forecasterRegrets = map[string]string{"forecaster0": "0.2", "forecaster1": "0.3"}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
@@ -402,13 +551,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 		{
 			name: "dense forecasts cover every inferer",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
 				s.forecasts = spreadForecast(forecasters2, inferers4, len(inferers4))
 				s.forecasterRegrets = map[string]string{"forecaster0": "0.2"}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
@@ -419,111 +563,65 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererRegrets = uniformInfererRegrets(inferers4[:3], "0.1")
 				s.forecasters = forecasters2[:1]
 				s.forecasts = spreadForecast(forecasters2[:1], inferers4[:3], 1)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "forecaster with empty forecast elements",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
 				s.forecasts = map[string][][2]string{
 					"forecaster0": {},
 					"forecaster1": {{"inferer0", "10"}, {"inferer1", "20"}},
 				}
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "forecaster without a forecast entry",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
 				s.forecasts = map[string][][2]string{
 					"forecaster1": {{"inferer0", "10"}},
 				}
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "forecaster forecasting only inferers without inferences",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
 				s.forecasters = forecasters2[:1]
 				s.forecasts = map[string][][2]string{
 					"forecaster0": {{"ghost0", "10"}, {"ghost1", "20"}},
 				}
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "missing inferer regrets",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
 				s.infererRegrets = map[string]string{"inferer0": "0.1"}
-				s.forecasters = forecasters2
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "no inferer regrets at all",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
 				s.infererRegrets = nil
-				s.forecasters = forecasters2
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "zero input regrets with nonzero derived regrets",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
 				s.infererRegrets = uniformInfererRegrets(inferers4, "0")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
 				s.forecasterRegrets = map[string]string{"forecaster0": "0", "forecaster1": "0"}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "zero derived regrets from network-loss forecast elements",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
 				s.infererRegrets = uniformInfererRegrets(inferers4, "0")
-				s.forecasters = forecasters2
 				s.forecasts = constantLossForecast(forecasters2, inferers4, 2, "100")
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "pinned regret scale",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 				s.regretScalePlusEpsilon = decPtr("0.5")
 			},
 		},
@@ -536,21 +634,15 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.allInferersAreNew = true
 				s.forecasters = forecasters3
 				s.forecasts = spreadForecast(forecasters3, inferers6, 3)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "all inferers are new multi label",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
 				s.infererValues = uniformInfererValues(inferers4, 2, 100)
 				s.infererRegrets = nil
 				s.allInferersAreNew = true
-				s.forecasters = forecasters2
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 				s.numLabels = 2
 			},
 		},
@@ -560,51 +652,35 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.inferers = inferers4[:1]
 				s.infererValues = uniformInfererValues(inferers4[:1], 1, 100)
 				s.infererRegrets = uniformInfererRegrets(inferers4[:1], "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "zero forecasters",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
 				s.forecasters = []string{}
 				s.forecasts = map[string][][2]string{}
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "nil network combined loss",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
-				s.forecasterRegrets = map[string]string{}
 				s.networkCombinedLoss = nil
 			},
 		},
 		{
 			name: "duplicate forecast elements for one inferer",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
 				s.forecasters = forecasters2[:1]
 				s.forecasts = map[string][][2]string{
 					"forecaster0": {{"inferer0", "10"}, {"inferer0", "15"}, {"inferer2", "20"}},
 				}
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
+			// The unlisted inferer has an inference and is forecast alongside one
+			// listed inferer, leaving two listed non-participants per forecaster.
+			// Both implementations drop inferences of unlisted inferers, so a
+			// cached base value that consumed the stranger's inference would differ.
 			name: "inference registered for an unlisted inferer",
 			mutate: func(s *oneOutArgsSpec) {
 				s.inferers = inferers4[:3]
@@ -612,50 +688,65 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				values["stranger"] = []string{"999"}
 				s.infererValues = values
 				s.infererRegrets = uniformInfererRegrets(inferers4[:3], "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4[:3], 2)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
+				s.forecasts = map[string][][2]string{
+					"forecaster0": {{"inferer0", "10"}, {"stranger", "20"}},
+					"forecaster1": {{"stranger", "15"}, {"inferer1", "25"}},
+				}
+			},
+		},
+		{
+			// Same inputs on the median path, which takes the median over every
+			// forecasted inferer with an inference rather than weighting only listed
+			// inferers, so a consumed unlisted inference changes the output directly.
+			name: "inference registered for an unlisted inferer on the median path",
+			mutate: func(s *oneOutArgsSpec) {
+				s.inferers = inferers4[:3]
+				values := uniformInfererValues(inferers4[:3], 1, 100)
+				values["stranger"] = []string{"999"}
+				s.infererValues = values
+				s.infererRegrets = nil
+				s.allInferersAreNew = true
+				s.forecasts = map[string][][2]string{
+					"forecaster0": {{"inferer0", "10"}, {"stranger", "20"}},
+					"forecaster1": {{"stranger", "15"}, {"inferer1", "25"}},
+				}
 			},
 		},
 		{
 			name: "inference missing for a listed inferer",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
 				values := uniformInfererValues(inferers4, 1, 100)
 				delete(values, "inferer1")
 				s.infererValues = values
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
+			// Forecasted losses far below and far above the network loss yield
+			// derived regrets of both signs spread over many orders of magnitude,
+			// driving the most-regretted inferers to zero weight. Each forecaster
+			// leaves at least three inferers out of its forecast, so the full-set
+			// base value is reused repeatedly under this dispersion.
 			name: "extreme regret spread with zero weights",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
+				s.inferers = inferers6
+				s.infererValues = uniformInfererValues(inferers6, 1, 100)
+				s.infererRegrets = uniformInfererRegrets(inferers6, "0.1")
 				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100000000")
+				s.forecasts = map[string][][2]string{
+					"forecaster0": {{"inferer0", "0.000001"}, {"inferer1", "100000000"}, {"inferer2", "99.5"}},
+					"forecaster1": {{"inferer3", "1000000000"}, {"inferer4", "0.5"}, {"inferer5", "0.000001"}},
+				}
+				s.networkCombinedLoss = decPtr("100")
 			},
+			check: requireExtremeRegretZeroWeights,
 		},
 		{
 			name: "zero labels makes every pair warn and skip",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 				s.numLabels = 0
 			},
+			wantPairWarnings: len(forecasters2) * len(inferers4),
 		},
 		{
 			name: "duplicate inferer entries in the inferer list",
@@ -665,20 +756,11 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererRegrets = uniformInfererRegrets(inferers4[:3], "0.1")
 				s.forecasters = forecasters2[:1]
 				s.forecasts = spreadForecast(forecasters2[:1], inferers4[:3], 2)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 			},
 		},
 		{
 			name: "nil label registry",
 			mutate: func(s *oneOutArgsSpec) {
-				s.inferers = inferers4
-				s.infererValues = uniformInfererValues(inferers4, 1, 100)
-				s.infererRegrets = uniformInfererRegrets(inferers4, "0.1")
-				s.forecasters = forecasters2
-				s.forecasts = spreadForecast(forecasters2, inferers4, 2)
-				s.forecasterRegrets = map[string]string{}
-				s.networkCombinedLoss = decPtr("100")
 				s.nilLabelRegistry = true
 			},
 		},
@@ -689,8 +771,19 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 			spec := defaultOneOutArgsSpec()
 			tc.mutate(&spec)
 			args := buildOneOutArgsFromSpec(spec)
+
+			var expectedWarnings []oneOutPairWarning
+			args.Logger = pairWarningCapturingLogger{Logger: log.NewNopLogger(), warnings: &expectedWarnings}
 			expected, expectedErr := getOneOutInfererForecastImpliedInferencesReference(args)
+
+			var actualWarnings []oneOutPairWarning
+			args.Logger = pairWarningCapturingLogger{Logger: log.NewNopLogger(), warnings: &actualWarnings}
 			actual, actualErr := inferencesynthesis.GetOneOutInfererForecastImpliedInferences(args)
+
+			require.Len(t, expectedWarnings, tc.wantPairWarnings, "reference pair warning count")
+			require.Equal(t, expectedWarnings, actualWarnings,
+				"pair warnings differ in count, order, message, forecaster, withheld inferer, or error")
+
 			require.Equal(t, expectedErr == nil, actualErr == nil,
 				"error presence mismatch: reference=%v optimized=%v", expectedErr, actualErr)
 			if expectedErr != nil {
@@ -700,6 +793,9 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				return
 			}
 			requireEqualOneOutForecasterValues(t, expected, actual)
+			if tc.check != nil {
+				tc.check(t, args, expected, actual)
+			}
 		})
 	}
 }
@@ -721,7 +817,7 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalenceRandomized(t *testi
 			forecasters[f] = fmt.Sprintf("forecaster%02d", f)
 		}
 
-		spec := defaultOneOutArgsSpec()
+		spec := emptyOneOutArgsSpec()
 		spec.numLabels = numLabels
 
 		spec.infererValues = make(map[string][]string, numInferers)
@@ -820,7 +916,8 @@ func (l calcInvocationCountingLogger) Debug(msg string, keyVals ...interface{}) 
 // optimized implementation enters it once per forecast participant plus at most one
 // base computation per forecaster.
 func TestGetOneOutInfererForecastImpliedInferencesInvocationCount(t *testing.T) {
-	run := func(args inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs) (int, int) {
+	run := func(t *testing.T, args inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs) (int, int) {
+		t.Helper()
 		referenceCount := 0
 		args.Logger = calcInvocationCountingLogger{Logger: log.NewNopLogger(), count: &referenceCount}
 		expected, err := getOneOutInfererForecastImpliedInferencesReference(args)
@@ -837,14 +934,14 @@ func TestGetOneOutInfererForecastImpliedInferencesInvocationCount(t *testing.T) 
 
 	t.Run("dense: every inferer participates so the base is never computed", func(t *testing.T) {
 		args := buildOneOutForecastImpliedArgs(2, 4, 1, 4, 7)
-		referenceCount, optimizedCount := run(args)
+		referenceCount, optimizedCount := run(t, args)
 		require.Equal(t, 2*4, referenceCount)
 		require.Equal(t, 2*4, optimizedCount)
 	})
 
 	t.Run("sparse: one base plus one recompute per forecast participant", func(t *testing.T) {
 		args := buildOneOutForecastImpliedArgs(2, 8, 1, 2, 7)
-		referenceCount, optimizedCount := run(args)
+		referenceCount, optimizedCount := run(t, args)
 		require.Equal(t, 2*8, referenceCount)
 		require.Equal(t, 2*(2+1), optimizedCount)
 	})
@@ -860,7 +957,7 @@ func TestGetOneOutInfererForecastImpliedInferencesInvocationCount(t *testing.T) 
 				delete(args.InfererToInference, element.Inferer)
 			}
 		}
-		referenceCount, optimizedCount := run(args)
+		referenceCount, optimizedCount := run(t, args)
 		require.Equal(t, 1*4, referenceCount)
 		require.Equal(t, 1*(2+1), optimizedCount)
 	})
