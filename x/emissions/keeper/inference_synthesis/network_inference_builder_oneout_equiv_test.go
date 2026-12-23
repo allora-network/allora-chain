@@ -534,6 +534,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 			mutate: func(s *oneOutArgsSpec) {
 				s.forecasterRegrets = map[string]string{"forecaster0": "0.2", "forecaster1": "0.3"}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "multi label sparse forecasts",
@@ -547,6 +549,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.networkCombinedLoss = decPtr("500")
 				s.numLabels = 3
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "dense forecasts cover every inferer",
@@ -554,6 +558,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.forecasts = spreadForecast(forecasters2, inferers4, len(inferers4))
 				s.forecasterRegrets = map[string]string{"forecaster0": "0.2"}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "forecaster forecasting a single inferer",
@@ -564,6 +570,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.forecasters = forecasters2[:1]
 				s.forecasts = spreadForecast(forecasters2[:1], inferers4[:3], 1)
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "forecaster with empty forecast elements",
@@ -573,6 +581,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 					"forecaster1": {{"inferer0", "10"}, {"inferer1", "20"}},
 				}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "forecaster without a forecast entry",
@@ -581,6 +591,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 					"forecaster1": {{"inferer0", "10"}},
 				}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "forecaster forecasting only inferers without inferences",
@@ -590,6 +602,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 					"forecaster0": {{"ghost0", "10"}, {"ghost1", "20"}},
 				}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "missing inferer regrets",
@@ -597,6 +611,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererRegrets = map[string]string{"inferer0": "0.1"}
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "no inferer regrets at all",
@@ -604,6 +620,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererRegrets = nil
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "zero input regrets with nonzero derived regrets",
@@ -611,6 +629,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererRegrets = uniformInfererRegrets(inferers4, "0")
 				s.forecasterRegrets = map[string]string{"forecaster0": "0", "forecaster1": "0"}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "zero derived regrets from network-loss forecast elements",
@@ -618,12 +638,16 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererRegrets = uniformInfererRegrets(inferers4, "0")
 				s.forecasts = constantLossForecast(forecasters2, inferers4, 2, "100")
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "pinned regret scale",
 			mutate: func(s *oneOutArgsSpec) {
 				s.regretScalePlusEpsilon = decPtr("0.5")
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "all inferers are new uses the median path",
@@ -635,6 +659,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.forecasters = forecasters3
 				s.forecasts = spreadForecast(forecasters3, inferers6, 3)
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "all inferers are new multi label",
@@ -645,6 +671,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
 				s.numLabels = 2
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "single inferer early return",
@@ -653,6 +681,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererValues = uniformInfererValues(inferers4[:1], 1, 100)
 				s.infererRegrets = uniformInfererRegrets(inferers4[:1], "0.1")
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "zero forecasters",
@@ -660,12 +690,16 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.forecasters = []string{}
 				s.forecasts = map[string][][2]string{}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "nil network combined loss",
 			mutate: func(s *oneOutArgsSpec) {
 				s.networkCombinedLoss = nil
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "duplicate forecast elements for one inferer",
@@ -675,6 +709,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 					"forecaster0": {{"inferer0", "10"}, {"inferer0", "15"}, {"inferer2", "20"}},
 				}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			// The unlisted inferer has an inference and is forecast alongside one
@@ -693,6 +729,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 					"forecaster1": {{"stranger", "15"}, {"inferer1", "25"}},
 				}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			// Same inputs on the median path, which takes the median over every
@@ -711,6 +749,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 					"forecaster1": {{"stranger", "15"}, {"inferer1", "25"}},
 				}
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "inference missing for a listed inferer",
@@ -720,6 +760,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.infererValues = values
 				s.forecasts = spreadForecast(forecasters2, inferers4, 3)
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			// Forecasted losses far below and far above the network loss yield
@@ -739,7 +781,8 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				}
 				s.networkCombinedLoss = decPtr("100")
 			},
-			check: requireExtremeRegretZeroWeights,
+			wantPairWarnings: 0,
+			check:            requireExtremeRegretZeroWeights,
 		},
 		{
 			name: "zero labels makes every pair warn and skip",
@@ -747,6 +790,7 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.numLabels = 0
 			},
 			wantPairWarnings: len(forecasters2) * len(inferers4),
+			check:            nil,
 		},
 		{
 			name: "duplicate inferer entries in the inferer list",
@@ -757,12 +801,16 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 				s.forecasters = forecasters2[:1]
 				s.forecasts = spreadForecast(forecasters2[:1], inferers4[:3], 2)
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 		{
 			name: "nil label registry",
 			mutate: func(s *oneOutArgsSpec) {
 				s.nilLabelRegistry = true
 			},
+			wantPairWarnings: 0,
+			check:            nil,
 		},
 	}
 
