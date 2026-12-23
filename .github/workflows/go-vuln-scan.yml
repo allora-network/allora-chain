@@ -3,16 +3,6 @@ name: Go vulnerability scan (scheduled)
 # Companion to .github/workflows/go-hardened.yml (per-PR enforcement).
 # This workflow catches newly-disclosed vulnerabilities between PR runs by
 # running govulncheck weekly against the default branch's module graph.
-#
-# Pin notes: the reusable workflow is pinned to the current HEAD of
-# ci-workflows-private PR #17 (DEVOP-616). That SHA is reachable today via
-# refs/pull/17/head and stays reachable after PR #17 merges (it becomes part
-# of the default-branch history). GC risk: if PR #17 were *closed without
-# merging* the head branch could be deleted and GitHub would garbage-collect
-# the commit after ~90 days, breaking this pin. Mitigation: re-pin to the
-# merged-to-main SHA in a follow-up once PR #17 lands; until then the
-# scheduled run resolves the SHA on each cron tick and a broken pin will
-# surface immediately as a workflow failure rather than silently regressing.
 
 on:
   schedule:
@@ -37,20 +27,11 @@ jobs:
     secrets:
       slack_webhook_url: ${{ secrets.SLACK_SECURITY_WEBHOOK }}
 
-  # Defense-in-depth notifier for workflow-level failure modes that the
-  # reusable workflow cannot catch from inside itself:
-  #   - reusable-workflow ref no longer resolves (e.g. SHA pin garbage-collected
-  #     or repo permissions changed) → the `govulncheck` job never starts;
-  #   - runner provisioning, checkout, or setup-go failure before the scanner
-  #     runs → the in-job Slack alert step is never reached;
-  #   - govulncheck exits with status 1 or 2 (scanner execution error, distinct
-  #     from exit-3 = findings) → the in-job alert step's gating condition
-  #     (`finding_count != 0`) is false and no alert is posted.
-  # On a clean run with findings, the reusable workflow already posts a
-  # detailed alert with the finding count; this job will also fire (because
-  # fail_on_findings: true causes `govulncheck` to fail) — a benign duplicate
-  # that is the acceptable cost of also covering the silent-failure modes
-  # above. Tracked as DEVOP-618 caller-side follow-up.
+  # Alerts when the govulncheck job fails. That includes infrastructure and
+  # scanner errors, and also findings, because fail_on_findings fails the
+  # job; the second alert in that case is accepted. A run that fails at
+  # startup (for example an unresolvable reusable-workflow ref) creates no
+  # jobs, so this job does not cover it.
   notify-on-workflow-failure:
     needs: govulncheck
     if: ${{ always() && needs.govulncheck.result == 'failure' }}
