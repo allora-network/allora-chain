@@ -324,7 +324,9 @@ func calcForecastImpliedInferenceWithoutInferer(
 
 	// Calculate forecast-implied inference with the filtered data
 	forecastImpliedInferences, err := CalcForecastImpliedInferences(
-		//nolint:exhaustruct // the pipeline derives inferer regrets from forecast element losses and never reads either regret map
+		// InfererToRegret and ForecasterToRegret are nil: CalcForecastImpliedInferences
+		// derives inferer regrets from the forecast element losses and never reads
+		// either regret map.
 		CalcForecastImpliedInferencesArgs{
 			Logger:                 args.Logger,
 			TopicId:                args.TopicId,
@@ -332,8 +334,10 @@ func calcForecastImpliedInferenceWithoutInferer(
 			AllInferersAreNew:      args.AllInferersAreNew,
 			Inferers:               filteredInferers,
 			InfererToInference:     filteredInfererToInference,
+			InfererToRegret:        nil,
 			Forecasters:            filteredForecasters,
 			ForecasterToForecast:   filteredForecasterToForecast,
+			ForecasterToRegret:     nil,
 			NetworkCombinedLoss:    args.NetworkCombinedLoss,
 			EpsilonTopic:           args.EpsilonTopic,
 			PNorm:                  args.PNorm,
