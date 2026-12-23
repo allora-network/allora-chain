@@ -817,6 +817,26 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 			wantPairWarnings: 0,
 			check:            nil,
 		},
+		{
+			// Both forecasted losses exceed the network loss, so every derived
+			// regret is strongly negative, and exactly one listed inferer is
+			// absent from the forecast: the full-set base value is computed for
+			// a single withheld inferer only.
+			name: "single non-participant with strongly negative derived regrets",
+			mutate: func(s *oneOutArgsSpec) {
+				s.inferers = inferers4[:3]
+				s.infererValues = uniformInfererValues(inferers4[:3], 1, 100)
+				s.infererRegrets = uniformInfererRegrets(inferers4[:3], "0.1")
+				s.forecasters = forecasters2[:1]
+				s.forecasts = map[string][][2]string{
+					"forecaster0": {{"inferer0", "112"}, {"inferer1", "112"}},
+				}
+				s.forecasterRegrets = map[string]string{}
+				s.networkCombinedLoss = decPtr("100")
+			},
+			wantPairWarnings: 0,
+			check:            nil,
+		},
 	}
 
 	for _, tc := range cases {
