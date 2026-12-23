@@ -5,6 +5,17 @@ on: [pull_request]
 permissions:
   contents: read
 
+# Pins the module proxy and checksum database and keeps go.mod read-only for
+# every `go` invocation on the runner. This module builds without cgo; keep
+# CGO_ENABLED the same in golangci-lint.yml, goreleaser.yml and
+# go-hardened.yml. The integration chain image is built by the Dockerfile
+# and does not use this env.
+env:
+  GOPROXY: "https://proxy.golang.org,direct"
+  GOSUMDB: "sum.golang.org"
+  GOFLAGS: "-mod=readonly"
+  CGO_ENABLED: "0"
+
 jobs:
   gofmt:
     name: "Go Format Check"
