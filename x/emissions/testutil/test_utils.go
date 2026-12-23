@@ -1,4 +1,4 @@
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 package testutil
 
 import (
@@ -80,7 +80,7 @@ type account struct {
 }
 
 func NewTestSuite(moduleName string) TestSuite {
-	//nolint:exhaustruct
+	//nolint:exhaustruct_v5
 	return TestSuite{
 		ModuleName: moduleName,
 	}
@@ -197,6 +197,10 @@ func (s *TestSuite) WithBlockHeight(height int64) {
 	s.ctx = s.ctx.WithBlockHeight(height)
 }
 
+func (s *TestSuite) WithEventManager(em sdk.EventManagerI) {
+	s.ctx = s.ctx.WithEventManager(em)
+}
+
 const (
 	multiPerm  = "multiple permissions account"
 	randomPerm = "random permission"
@@ -223,6 +227,7 @@ type (
 		labelDefaultValue     *alloraMath.Dec
 		reputerStake          *cosmosMath.Int
 		accounts              []account
+		limitForecastElements int
 	}
 )
 
@@ -341,6 +346,12 @@ func WithLabelDefaultValue(labelDefaultValue alloraMath.Dec) Option {
 	}
 }
 
+func WithLimitForecastElements(limit int) Option {
+	return func(p *customParams) {
+		p.limitForecastElements = limit
+	}
+}
+
 func (s *TestSuite) SetupTest() {
 	//nolint:gosec // test values, not secrets
 	s.valueSource = rand.New(rand.NewSource(1))
@@ -364,7 +375,7 @@ func (s *TestSuite) SetupTest() {
 		"mint":      keyMint,
 	}, map[string]*storetypes.TransientStoreKey{
 		"transient_test": storetypes.NewTransientStoreKey("transient_test"),
-	}, nil).WithHeaderInfo(header.Info{Time: time.Now()}) //nolint:exhaustruct
+	}, nil).WithHeaderInfo(header.Info{Time: time.Now()}) //nolint:exhaustruct_v5
 
 	// Set logger to show logs from the module too
 	logger := alloralog.NewTestLogger(s.T()).With("module", s.ModuleName)
@@ -505,7 +516,7 @@ func (s *TestSuite) SetParamsForTest() {
 	err := s.WhitelistsKeeper().AddWhitelistAdmin(s.Ctx(), adminAddr.String())
 	s.Require().NoError(err)
 
-	//nolint:exhaustruct
+	//nolint:exhaustruct_v5
 	newParams := &types.OptionalParams{
 		MaxTopInferersToReward:  []uint64{24},
 		MinEpochLength:          []int64{1},
@@ -648,12 +659,12 @@ type TestWorkerValue struct {
 //
 // When neither tv.Values nor tv.Value is set, a scalar is drawn from the
 // suite's seeded value source.
-func generateWorkerDataBundles(
-	s *TestSuite,
+func (s *TestSuite) generateWorkerDataBundles(
 	nonce int64,
 	topicId uint64,
 	workerIndexes []int,
 	workerValues []TestWorkerValue,
+	limitForecastElements int,
 ) []*types.InputWorkerDataBundle {
 	lwv := len(workerValues)
 	hasWorkerValues := lwv > 0
@@ -695,7 +706,6 @@ func generateWorkerDataBundles(
 	}
 
 	var bundles []*types.InputWorkerDataBundle
-	totalAddresses := len(s.accounts)
 
 	for i, workerIdx := range workerIndexes {
 		var tv TestWorkerValue
@@ -710,25 +720,24 @@ func generateWorkerDataBundles(
 		}
 		forecastValueStr := getForecastValueStr(tv)
 
-		forecastTargets := []int{
-			(workerIdx + 0) % totalAddresses,
-			(workerIdx + 1) % totalAddresses,
-			(workerIdx + 2) % totalAddresses,
+		// Name inferers from this batch. Close drops a forecast left with
+		// fewer than two of them, and a repeated inferer is rejected on insert.
+		nWorkers := len(workerIndexes)
+		elementCount := nWorkers
+		if elementCount > 3 {
+			elementCount = 3
+		}
+		if limitForecastElements > 0 && limitForecastElements < elementCount {
+			elementCount = limitForecastElements
 		}
 
-		forecastElements := []*types.InputForecastElement{
-			{
-				Inferer: s.accounts[forecastTargets[0]].addrStr,
+		forecastElementsFinal := make([]*types.InputForecastElement, 0, elementCount)
+		for j := 0; j < elementCount; j++ {
+			target := workerIndexes[(i+j)%nWorkers]
+			forecastElementsFinal = append(forecastElementsFinal, &types.InputForecastElement{
+				Inferer: s.accounts[target].addrStr,
 				Value:   alloraMath.MustNewBoundedExp40Dec(alloraMath.MustNewDecFromString(forecastValueStr)),
-			},
-			{
-				Inferer: s.accounts[forecastTargets[1]].addrStr,
-				Value:   alloraMath.MustNewBoundedExp40Dec(alloraMath.MustNewDecFromString(forecastValueStr)),
-			},
-			{
-				Inferer: s.accounts[forecastTargets[2]].addrStr,
-				Value:   alloraMath.MustNewBoundedExp40Dec(alloraMath.MustNewDecFromString(forecastValueStr)),
-			},
+			})
 		}
 
 		inferenceForecastBundle := &types.InputInferenceForecastBundle{
@@ -745,7 +754,7 @@ func generateWorkerDataBundles(
 				TopicId:          topicId,
 				BlockHeight:      nonce,
 				Forecaster:       s.accounts[workerIdx].addrStr,
-				ForecastElements: forecastElements,
+				ForecastElements: forecastElementsFinal,
 				ExtraData:        nil,
 			},
 		}
@@ -887,7 +896,7 @@ func buildInputValueBundle(
 	buildWorkerBundleValues := buildLossBundleValues[*types.WorkerAttributedValue, *types.InputWorkerAttributedValue]
 	buildWithheldBundleValues := buildLossBundleValues[*types.WithheldWorkerAttributedValue, *types.InputWithheldWorkerAttributedValue]
 
-	//nolint:exhaustruct
+	//nolint:exhaustruct_v5
 	return &types.InputValueBundle{
 		TopicId:                topicId,
 		ReputerRequestNonce:    &types.ReputerRequestNonce{ReputerNonce: &types.Nonce{BlockHeight: nonce}},
@@ -1063,6 +1072,7 @@ func NetworkInferenceBundleToLossBundleSkeleton(b *types.NetworkInferenceBundle)
 	}
 
 	ooif := make([]*types.OneOutInfererForecasterValues, 0, len(b.OneOutInfererForecasterValues))
+	forecasterRows := make(map[string]*types.OneOutInfererForecasterValues)
 	for _, x := range b.OneOutInfererForecasterValues {
 		if x == nil {
 			continue
@@ -1071,14 +1081,15 @@ func NetworkInferenceBundleToLossBundleSkeleton(b *types.NetworkInferenceBundle)
 		if len(x.CombinedInference) > 0 {
 			val = x.CombinedInference[0].Value
 		}
-		ooif = append(ooif, &types.OneOutInfererForecasterValues{
-			Forecaster: x.Forecaster,
-			OneOutInfererValues: []*types.WithheldWorkerAttributedValue{
-				{
-					Worker: x.WithheldInferer,
-					Value:  val,
-				},
-			},
+		row, ok := forecasterRows[x.Forecaster]
+		if !ok {
+			row = &types.OneOutInfererForecasterValues{Forecaster: x.Forecaster}
+			forecasterRows[x.Forecaster] = row
+			ooif = append(ooif, row)
+		}
+		row.OneOutInfererValues = append(row.OneOutInfererValues, &types.WithheldWorkerAttributedValue{
+			Worker: x.WithheldInferer,
+			Value:  val,
 		})
 	}
 	combVal := alloraMath.ZeroDec()
@@ -1228,31 +1239,32 @@ func (s *TestSuite) MockTopicMsg() *types.CreateNewTopicRequest {
 	params, err := s.ParamsKeeper().GetParams(s.Ctx())
 	s.Require().NoError(err)
 	return &types.CreateNewTopicRequest{
-		Creator:                  topic.Creator,
-		Metadata:                 topic.Metadata,
-		LossMethod:               topic.LossMethod,
-		EpochLength:              topic.EpochLength,
-		GroundTruthLag:           topic.GroundTruthLag,
-		PNorm:                    topic.PNorm,
-		AlphaRegret:              topic.AlphaRegret,
-		AllowNegative:            topic.AllowNegative,
-		Epsilon:                  topic.Epsilon,
-		WorkerSubmissionWindow:   topic.WorkerSubmissionWindow,
-		MeritSortitionAlpha:      topic.MeritSortitionAlpha,
-		ActiveInfererQuantile:    topic.ActiveInfererQuantile,
-		ActiveForecasterQuantile: topic.ActiveForecasterQuantile,
-		ActiveReputerQuantile:    topic.ActiveReputerQuantile,
-		EnableWorkerWhitelist:    true,
-		EnableReputerWhitelist:   true,
-		CNorm:                    topic.CNorm,
-		TopicType:                topic.TopicType,
-		OutputArity:              topic.OutputArity,
-		RequireUnity:             topic.RequireUnity,
-		UnityTolerance:           topic.UnityTolerance,
-		MaxLabelsPerSubmission:   topic.MaxLabelsPerSubmission,
-		LabelWhitelist:           topic.LabelWhitelist,
-		LabelDefaultValue:        topic.LabelDefaultValue,
-		MaxTopInferersToReward:   params.MaxTopInferersToReward,
+		Creator:                   topic.Creator,
+		Metadata:                  topic.Metadata,
+		LossMethod:                topic.LossMethod,
+		EpochLength:               topic.EpochLength,
+		GroundTruthLag:            topic.GroundTruthLag,
+		PNorm:                     topic.PNorm,
+		AlphaRegret:               topic.AlphaRegret,
+		AllowNegative:             topic.AllowNegative,
+		Epsilon:                   topic.Epsilon,
+		WorkerSubmissionWindow:    topic.WorkerSubmissionWindow,
+		MeritSortitionAlpha:       topic.MeritSortitionAlpha,
+		ActiveInfererQuantile:     topic.ActiveInfererQuantile,
+		ActiveForecasterQuantile:  topic.ActiveForecasterQuantile,
+		ActiveReputerQuantile:     topic.ActiveReputerQuantile,
+		EnableWorkerWhitelist:     true,
+		EnableReputerWhitelist:    true,
+		EnableForecasterWhitelist: true,
+		CNorm:                     topic.CNorm,
+		TopicType:                 topic.TopicType,
+		OutputArity:               topic.OutputArity,
+		RequireUnity:              topic.RequireUnity,
+		UnityTolerance:            topic.UnityTolerance,
+		MaxLabelsPerSubmission:    topic.MaxLabelsPerSubmission,
+		LabelWhitelist:            topic.LabelWhitelist,
+		LabelDefaultValue:         topic.LabelDefaultValue,
+		MaxTopInferersToReward:    params.MaxTopInferersToReward,
 	}
 }
 
@@ -1312,11 +1324,17 @@ func (s *TestSuite) SetupParticipants(topicID uint64, indexes []int, isReputer b
 	}
 }
 
-func (s *TestSuite) SetupInferences(topicID uint64, nonce int64, workerIndexes []int, workerValues ...TestWorkerValue) types.Nonce {
+func (s *TestSuite) SetupInferences(topicID uint64, nonce int64, workerIndexes []int, options ...Option) types.Nonce {
 	if len(workerIndexes) == 0 {
-		return types.Nonce{} //nolint:exhaustruct
+		return types.Nonce{} //nolint:exhaustruct_v5
 	}
-	inferenceBundles := generateWorkerDataBundles(s, nonce, topicID, workerIndexes, workerValues)
+
+	p := new(customParams)
+	for _, opt := range options {
+		opt(p)
+	}
+
+	inferenceBundles := s.generateWorkerDataBundles(nonce, topicID, workerIndexes, p.workerValues, p.limitForecastElements)
 	for _, payload := range inferenceBundles {
 		_, err := s.emissionsMsgServer.InsertWorkerPayload(s.Ctx(), &types.InsertWorkerPayloadRequest{
 			Sender:           payload.Worker,
@@ -1438,7 +1456,7 @@ func (s *TestSuite) FullTopicPass(workerIndexes, reputerIndexes []int, options .
 	s.Require().NoError(err)
 
 	if len(workerNonces.Nonces) > 0 {
-		s.SetupInferences(p.topicID, workerNonces.Nonces[0].BlockHeight, workerIndexes, p.workerValues...)
+		s.SetupInferences(p.topicID, workerNonces.Nonces[0].BlockHeight, workerIndexes, options...)
 		wswBlock := nonce + topic.WorkerSubmissionWindow
 		s.T().Logf("Moving nonce to end of worker submission window for TopicId: %d, Next block: %v", p.topicID, wswBlock)
 		s.WithBlockHeight(wswBlock)

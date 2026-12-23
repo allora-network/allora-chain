@@ -2,6 +2,7 @@ package actorutils_test
 
 import (
 	"fmt"
+	"sort"
 	"testing"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -24,113 +25,112 @@ func TestWorkerTestSuite(t *testing.T) {
 	})
 }
 
-func (s *WorkerTestSuite) TestCloseWorkerNonce_Multi() {
-	// Create a MULTI topic
-	blockHeight := int64(101)
-	s.WithBlockHeight(blockHeight)
-
-	// Create topic using MsgServer like in rewards_test.go
-	topicId := s.CreateTopic(testutil.WithOutputArity(types.TopicOutputArity_TOPIC_OUTPUT_ARITY_MULTI))
-
-	// Get the topic
-	topic, err := s.TopicKeeper().GetTopic(s.Ctx(), topicId)
-	s.Require().NoError(err)
-
-	// Register workers using MsgServer
-	worker0 := s.AddrsStr(0)
-	worker1 := s.AddrsStr(1)
-
-	workerRegMsg0 := &types.RegisterRequest{
-		Sender:    worker0,
-		TopicId:   topicId,
-		IsReputer: false,
-		Owner:     s.AddrsStr(4),
+func (s *WorkerTestSuite) TestCloseWorkerNonce() {
+	type args struct {
+		blockHeight             int64
+		workerIndexes           []int
+		limitForecasterElements int
 	}
-	_, err = s.EmissionsMsgServer().Register(s.Ctx(), workerRegMsg0)
-	s.Require().NoError(err)
-
-	workerRegMsg1 := &types.RegisterRequest{
-		Sender:    worker1,
-		TopicId:   topicId,
-		IsReputer: false,
-		Owner:     s.AddrsStr(4),
+	type test struct {
+		name            string
+		args            args
+		expectForecasts int
 	}
-	_, err = s.EmissionsMsgServer().Register(s.Ctx(), workerRegMsg1)
-	s.Require().NoError(err)
 
-	// Add worker nonce
-	nonce := types.Nonce{BlockHeight: blockHeight}
-	err = s.NonceKeeper().AddWorkerNonce(s.Ctx(), topicId, &nonce)
-	s.Require().NoError(err)
-
-	// Normalize each worker's input into a dense Inference aligned to the
-	// temporary registry. CloseWorkerNonce then filters and remaps the final
-	// active workers' vectors into the compact final registry.
-	mustBounded := func(x string) alloraMath.BoundedExp40Dec {
-		return alloraMath.MustNewBoundedExp40DecFromString(x)
-	}
-	input0 := types.InputInference{
-		TopicId:     topicId,
-		BlockHeight: blockHeight,
-		Inferer:     worker0,
-		ExtraData:   nil,
-		Proof:       "",
-		Value:       mustBounded("0"),
-		Values: []*types.InputLabeledValue{
-			{Label: "a", Value: mustBounded("-0.035995138925040600")},
-			{Label: "b", Value: mustBounded("0.100000000000000000")},
-			{Label: "c", Value: mustBounded("0.200000000000000000")},
+	tests := []test{
+		{
+			name: "Success",
+			args: args{
+				blockHeight:             alloraMath.DataLimitExponent,
+				workerIndexes:           []int{0, 1},
+				limitForecasterElements: 0,
+			},
+			expectForecasts: 2,
+		}, {
+			name: "Not enough inferers",
+			args: args{
+				blockHeight:             alloraMath.DataLimitExponent,
+				workerIndexes:           []int{0, 1},
+				limitForecasterElements: 1,
+			},
+			expectForecasts: 0,
 		},
 	}
-	input1 := types.InputInference{
-		TopicId:     topicId,
-		BlockHeight: blockHeight,
-		Inferer:     worker1,
-		ExtraData:   nil,
-		Proof:       "",
-		Value:       mustBounded("0"),
-		Values: []*types.InputLabeledValue{
-			{Label: "a", Value: mustBounded("-0.07333303938740420")},
-			{Label: "b", Value: mustBounded("0.110000000000000000")},
-			{Label: "c", Value: mustBounded("0.210000000000000000")},
-		},
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			// Create a MULTI topic
+			height := tt.args.blockHeight
+			s.WithBlockHeight(height)
+
+			// Create topic using MsgServer like in rewards_test.go
+			topicId := s.CreateTopic(testutil.WithOutputArity(types.TopicOutputArity_TOPIC_OUTPUT_ARITY_MULTI))
+
+			// PRE PASS
+			reputerIndexes := testutil.ReturnIndexes(0, 2)
+			workerIndexes := testutil.ReturnIndexes(2, 2)
+			numLabels := 3
+			workerValues := testutil.GetWorkerMultiValuesFromIndexes(
+				workerIndexes,
+				numLabels,
+				"0.1", "0.2", "0.3",
+			)
+
+			_, height = s.FullTopicPass(
+				workerIndexes,
+				reputerIndexes,
+				testutil.WithTopicID(topicId),
+				testutil.WithWorkerValues(workerValues),
+			)
+
+			height++
+
+			s.WithBlockHeight(height)
+
+			// Add worker nonce
+			nonce := types.Nonce{BlockHeight: height}
+			err := s.NonceKeeper().AddWorkerNonce(s.Ctx(), topicId, &nonce)
+			s.Require().NoError(err)
+
+			s.SetupInferences(
+				topicId,
+				height,
+				workerIndexes,
+				testutil.WithWorkerValues(workerValues),
+				testutil.WithLimitForecastElements(tt.args.limitForecasterElements),
+			)
+
+			// Get the topic
+			topic, err := s.TopicKeeper().GetTopic(s.Ctx(), topicId)
+			s.Require().NoError(err)
+
+			// ------------------------------------------------------------------------------------------------
+			// Move the blockHeight until end of wsw
+			// ------------------------------------------------------------------------------------------------
+			s.WithBlockHeight(height + topic.WorkerSubmissionWindow)
+
+			// Test closing the worker nonce
+			err = actorutils.CloseWorkerNonce(s.EmissionsKeeper(), s.Ctx(), topic, nonce)
+			s.Require().NoError(err)
+
+			// Verify nonce is no longer unfulfilled
+			isUnfulfilled, err := s.NonceKeeper().IsWorkerNonceUnfulfilled(s.Ctx(), topicId, &nonce)
+			s.Require().NoError(err)
+			s.Require().False(isUnfulfilled, "Nonce should no longer be unfulfilled")
+
+			// Verify network inferences were created
+			networkInferences, err := s.EmissionsKeeper().GetNetworkInferences(s.Ctx(), topicId, height)
+			s.Require().NoError(err)
+			s.Require().NotNil(networkInferences, "Network inferences should exist")
+
+			// Verify the expected number of forecasts have made it through
+			s.Require().Len(networkInferences.ForecasterValues, tt.expectForecasts)
+
+			// Verify outlier resistant network inferences were created
+			outlierResistantInferences, err := s.EmissionsKeeper().GetOutlierResistantNetworkInferences(s.Ctx(), topic, height)
+			s.Require().ErrorContains(err, "outlier resistant network inferences are not supported for multi-label topics")
+			s.Require().Nil(outlierResistantInferences, "Outlier resistant network inferences should not exist")
+		})
 	}
-
-	inf0, err := s.WorkerKeeper().NormalizeInputInference(s.Ctx(), topic, blockHeight, &input0)
-	s.Require().NoError(err)
-	s.Require().NoError(s.WorkerKeeper().InsertInference(s.Ctx(), topicId, *inf0))
-	inf1, err := s.WorkerKeeper().NormalizeInputInference(s.Ctx(), topic, blockHeight, &input1)
-	s.Require().NoError(err)
-	s.Require().NoError(s.WorkerKeeper().InsertInference(s.Ctx(), topicId, *inf1))
-
-	err = s.WorkerKeeper().AddActiveInferer(s.Ctx(), topicId, worker0)
-	s.Require().NoError(err)
-	err = s.WorkerKeeper().AddActiveInferer(s.Ctx(), topicId, worker1)
-	s.Require().NoError(err)
-
-	// ------------------------------------------------------------------------------------------------
-	// Move the blockHeight until end of wsw
-	// ------------------------------------------------------------------------------------------------
-	s.WithBlockHeight(blockHeight + topic.WorkerSubmissionWindow)
-
-	// Test closing the worker nonce
-	err = actorutils.CloseWorkerNonce(s.EmissionsKeeper(), s.Ctx(), topic, nonce)
-	s.Require().NoError(err)
-
-	// Verify nonce is no longer unfulfilled
-	isUnfulfilled, err := s.NonceKeeper().IsWorkerNonceUnfulfilled(s.Ctx(), topicId, &nonce)
-	s.Require().NoError(err)
-	s.Require().False(isUnfulfilled, "Nonce should no longer be unfulfilled")
-
-	// Verify network inferences were created
-	networkInferences, err := s.EmissionsKeeper().GetNetworkInferences(s.Ctx(), topicId, blockHeight)
-	s.Require().NoError(err)
-	s.Require().NotNil(networkInferences, "Network inferences should exist")
-
-	// Verify outlier resistant network inferences were created
-	outlierResistantInferences, err := s.EmissionsKeeper().GetOutlierResistantNetworkInferences(s.Ctx(), topic, blockHeight)
-	s.Require().ErrorContains(err, "outlier resistant network inferences are not supported for multi-label topics")
-	s.Require().Nil(outlierResistantInferences, "Outlier resistant network inferences should not exist")
 }
 
 func (s *WorkerTestSuite) TestCloseWorkerNonceFailures() {
@@ -139,32 +139,33 @@ func (s *WorkerTestSuite) TestCloseWorkerNonceFailures() {
 
 	// Create topic using MsgServer
 	newTopicMsg := &types.CreateNewTopicRequest{
-		MaxTopInferersToReward:   types.DefaultParams().MaxTopInferersToReward,
-		Creator:                  s.AddrsStr(0),
-		Metadata:                 "test",
-		LossMethod:               "mse",
-		AllowNegative:            false,
-		EpochLength:              100,
-		GroundTruthLag:           100,
-		WorkerSubmissionWindow:   10,
-		AlphaRegret:              alloraMath.NewDecFromInt64(1),
-		PNorm:                    alloraMath.NewDecFromInt64(3),
-		Epsilon:                  alloraMath.MustNewDecFromString("0.01"),
-		MeritSortitionAlpha:      alloraMath.MustNewDecFromString("0.1"),
-		ActiveInfererQuantile:    alloraMath.MustNewDecFromString("0.2"),
-		ActiveForecasterQuantile: alloraMath.MustNewDecFromString("0.2"),
-		ActiveReputerQuantile:    alloraMath.MustNewDecFromString("0.2"),
-		EnableWorkerWhitelist:    true,
-		EnableReputerWhitelist:   true,
-		CNorm:                    alloraMath.MustNewDecFromString("0.75"),
-		TopicType:                types.TopicType_TOPIC_TYPE_REGRESSION,
-		OutputArity:              types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
-		RequireUnity:             false,
-		UnityTolerance:           alloraMath.Dec{},
-		MaxLabelsPerSubmission:   types.DefaultMaxLabelsPerSubmission,
-		LabelWhitelist:           nil,
-		LabelDefaultValue:        alloraMath.ZeroDec(),
-		LabelCaseSensitive:       false,
+		MaxTopInferersToReward:    types.DefaultParams().MaxTopInferersToReward,
+		Creator:                   s.AddrsStr(0),
+		Metadata:                  "test",
+		LossMethod:                "mse",
+		AllowNegative:             false,
+		EpochLength:               100,
+		GroundTruthLag:            100,
+		WorkerSubmissionWindow:    10,
+		AlphaRegret:               alloraMath.NewDecFromInt64(1),
+		PNorm:                     alloraMath.NewDecFromInt64(3),
+		Epsilon:                   alloraMath.MustNewDecFromString("0.01"),
+		MeritSortitionAlpha:       alloraMath.MustNewDecFromString("0.1"),
+		ActiveInfererQuantile:     alloraMath.MustNewDecFromString("0.2"),
+		ActiveForecasterQuantile:  alloraMath.MustNewDecFromString("0.2"),
+		ActiveReputerQuantile:     alloraMath.MustNewDecFromString("0.2"),
+		EnableWorkerWhitelist:     true,
+		EnableReputerWhitelist:    true,
+		EnableForecasterWhitelist: true,
+		CNorm:                     alloraMath.MustNewDecFromString("0.75"),
+		TopicType:                 types.TopicType_TOPIC_TYPE_REGRESSION,
+		OutputArity:               types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
+		RequireUnity:              false,
+		UnityTolerance:            alloraMath.Dec{},
+		MaxLabelsPerSubmission:    types.DefaultMaxLabelsPerSubmission,
+		LabelWhitelist:            nil,
+		LabelDefaultValue:         alloraMath.ZeroDec(),
+		LabelCaseSensitive:        false,
 	}
 	res, err := s.EmissionsMsgServer().CreateNewTopic(s.Ctx(), newTopicMsg)
 	s.Require().NoError(err)
@@ -199,32 +200,33 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesCatchesOutliers() 
 
 	// Create topic using MsgServer
 	newTopicMsg := &types.CreateNewTopicRequest{
-		MaxTopInferersToReward:   types.DefaultParams().MaxTopInferersToReward,
-		Creator:                  s.AddrsStr(0),
-		Metadata:                 "test",
-		LossMethod:               "mse",
-		AllowNegative:            false,
-		EpochLength:              100,
-		GroundTruthLag:           100,
-		WorkerSubmissionWindow:   10,
-		AlphaRegret:              alloraMath.NewDecFromInt64(1),
-		PNorm:                    alloraMath.NewDecFromInt64(3),
-		Epsilon:                  alloraMath.MustNewDecFromString("0.01"),
-		MeritSortitionAlpha:      alloraMath.MustNewDecFromString("0.1"),
-		ActiveInfererQuantile:    alloraMath.MustNewDecFromString("0.2"),
-		ActiveForecasterQuantile: alloraMath.MustNewDecFromString("0.2"),
-		ActiveReputerQuantile:    alloraMath.MustNewDecFromString("0.2"),
-		EnableWorkerWhitelist:    true,
-		EnableReputerWhitelist:   true,
-		CNorm:                    alloraMath.MustNewDecFromString("0.75"),
-		TopicType:                types.TopicType_TOPIC_TYPE_REGRESSION,
-		OutputArity:              types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
-		RequireUnity:             false,
-		UnityTolerance:           alloraMath.Dec{},
-		MaxLabelsPerSubmission:   types.DefaultMaxLabelsPerSubmission,
-		LabelWhitelist:           nil,
-		LabelDefaultValue:        alloraMath.ZeroDec(),
-		LabelCaseSensitive:       false,
+		MaxTopInferersToReward:    types.DefaultParams().MaxTopInferersToReward,
+		Creator:                   s.AddrsStr(0),
+		Metadata:                  "test",
+		LossMethod:                "mse",
+		AllowNegative:             false,
+		EpochLength:               100,
+		GroundTruthLag:            100,
+		WorkerSubmissionWindow:    10,
+		AlphaRegret:               alloraMath.NewDecFromInt64(1),
+		PNorm:                     alloraMath.NewDecFromInt64(3),
+		Epsilon:                   alloraMath.MustNewDecFromString("0.01"),
+		MeritSortitionAlpha:       alloraMath.MustNewDecFromString("0.1"),
+		ActiveInfererQuantile:     alloraMath.MustNewDecFromString("0.2"),
+		ActiveForecasterQuantile:  alloraMath.MustNewDecFromString("0.2"),
+		ActiveReputerQuantile:     alloraMath.MustNewDecFromString("0.2"),
+		EnableWorkerWhitelist:     true,
+		EnableReputerWhitelist:    true,
+		EnableForecasterWhitelist: true,
+		CNorm:                     alloraMath.MustNewDecFromString("0.75"),
+		TopicType:                 types.TopicType_TOPIC_TYPE_REGRESSION,
+		OutputArity:               types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
+		RequireUnity:              false,
+		UnityTolerance:            alloraMath.Dec{},
+		MaxLabelsPerSubmission:    types.DefaultMaxLabelsPerSubmission,
+		LabelWhitelist:            nil,
+		LabelDefaultValue:         alloraMath.ZeroDec(),
+		LabelCaseSensitive:        false,
 	}
 	res, err := s.EmissionsMsgServer().CreateNewTopic(ctx, newTopicMsg)
 	require.NoError(err)
@@ -257,10 +259,10 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesCatchesOutliers() 
 	// Create inferences where worker3 is an obvious outlier
 	inferences := &types.Inferences{
 		Inferences: []*types.Inference{
-			{Inferer: worker0, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.0")}, TopicId: topicId, BlockHeight: blockHeight},
-			{Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.1")}, TopicId: topicId, BlockHeight: blockHeight},
-			{Inferer: worker2, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.9")}, TopicId: topicId, BlockHeight: blockHeight},
-			{Inferer: worker3, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("100.0")}, TopicId: topicId, BlockHeight: blockHeight}, // outlier
+			{Inferer: worker0, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.0")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.1")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker2, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.9")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker3, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("100.0")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""}, // outlier
 		},
 	}
 
@@ -277,6 +279,7 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesCatchesOutliers() 
 				},
 				TopicId:     topicId,
 				BlockHeight: blockHeight,
+				ExtraData:   nil,
 			},
 			{
 				Forecaster: forecaster1,
@@ -288,6 +291,7 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesCatchesOutliers() 
 				},
 				TopicId:     topicId,
 				BlockHeight: blockHeight,
+				ExtraData:   nil,
 			},
 		},
 	}
@@ -362,32 +366,33 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesNoOutliers() {
 
 	// Create topic using MsgServer
 	newTopicMsg := &types.CreateNewTopicRequest{
-		MaxTopInferersToReward:   types.DefaultParams().MaxTopInferersToReward,
-		Creator:                  s.AddrsStr(0),
-		Metadata:                 "test",
-		LossMethod:               "mse",
-		AllowNegative:            false,
-		EpochLength:              100,
-		GroundTruthLag:           100,
-		WorkerSubmissionWindow:   10,
-		AlphaRegret:              alloraMath.NewDecFromInt64(1),
-		PNorm:                    alloraMath.NewDecFromInt64(3),
-		Epsilon:                  alloraMath.MustNewDecFromString("0.01"),
-		MeritSortitionAlpha:      alloraMath.MustNewDecFromString("0.1"),
-		ActiveInfererQuantile:    alloraMath.MustNewDecFromString("0.2"),
-		ActiveForecasterQuantile: alloraMath.MustNewDecFromString("0.2"),
-		ActiveReputerQuantile:    alloraMath.MustNewDecFromString("0.2"),
-		EnableWorkerWhitelist:    true,
-		EnableReputerWhitelist:   true,
-		CNorm:                    alloraMath.MustNewDecFromString("0.75"),
-		TopicType:                types.TopicType_TOPIC_TYPE_REGRESSION,
-		OutputArity:              types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
-		RequireUnity:             false,
-		UnityTolerance:           alloraMath.Dec{},
-		MaxLabelsPerSubmission:   types.DefaultMaxLabelsPerSubmission,
-		LabelWhitelist:           nil,
-		LabelDefaultValue:        alloraMath.ZeroDec(),
-		LabelCaseSensitive:       false,
+		MaxTopInferersToReward:    types.DefaultParams().MaxTopInferersToReward,
+		Creator:                   s.AddrsStr(0),
+		Metadata:                  "test",
+		LossMethod:                "mse",
+		AllowNegative:             false,
+		EpochLength:               100,
+		GroundTruthLag:            100,
+		WorkerSubmissionWindow:    10,
+		AlphaRegret:               alloraMath.NewDecFromInt64(1),
+		PNorm:                     alloraMath.NewDecFromInt64(3),
+		Epsilon:                   alloraMath.MustNewDecFromString("0.01"),
+		MeritSortitionAlpha:       alloraMath.MustNewDecFromString("0.1"),
+		ActiveInfererQuantile:     alloraMath.MustNewDecFromString("0.2"),
+		ActiveForecasterQuantile:  alloraMath.MustNewDecFromString("0.2"),
+		ActiveReputerQuantile:     alloraMath.MustNewDecFromString("0.2"),
+		EnableWorkerWhitelist:     true,
+		EnableReputerWhitelist:    true,
+		EnableForecasterWhitelist: true,
+		CNorm:                     alloraMath.MustNewDecFromString("0.75"),
+		TopicType:                 types.TopicType_TOPIC_TYPE_REGRESSION,
+		OutputArity:               types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
+		RequireUnity:              false,
+		UnityTolerance:            alloraMath.Dec{},
+		MaxLabelsPerSubmission:    types.DefaultMaxLabelsPerSubmission,
+		LabelWhitelist:            nil,
+		LabelDefaultValue:         alloraMath.ZeroDec(),
+		LabelCaseSensitive:        false,
 	}
 	res, err := s.EmissionsMsgServer().CreateNewTopic(ctx, newTopicMsg)
 	require.NoError(err)
@@ -407,10 +412,10 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesNoOutliers() {
 	// Create inferences where all values are within normal bounds
 	inferences := &types.Inferences{
 		Inferences: []*types.Inference{
-			{Inferer: worker0, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.0")}, TopicId: topicId, BlockHeight: blockHeight},
-			{Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.1")}, TopicId: topicId, BlockHeight: blockHeight},
-			{Inferer: worker2, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.9")}, TopicId: topicId, BlockHeight: blockHeight},
-			{Inferer: worker3, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.2")}, TopicId: topicId, BlockHeight: blockHeight},
+			{Inferer: worker0, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.0")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.1")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker2, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.9")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker3, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.2")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
 		},
 	}
 
@@ -427,6 +432,7 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesNoOutliers() {
 				},
 				TopicId:     topicId,
 				BlockHeight: blockHeight,
+				ExtraData:   nil,
 			},
 			{
 				Forecaster: forecaster1,
@@ -438,6 +444,7 @@ func (s *WorkerTestSuite) TestProcessAndStoreNetworkInferencesNoOutliers() {
 				},
 				TopicId:     topicId,
 				BlockHeight: blockHeight,
+				ExtraData:   nil,
 			},
 		},
 	}
@@ -780,14 +787,14 @@ func (s *WorkerTestSuite) TestCloseWorkerNonceReportsDiscardedForecasters() {
 	topic, err := s.TopicKeeper().GetTopic(s.Ctx(), topicId)
 	s.Require().NoError(err)
 
-	inferer0, inferer1 := s.AddrsStr(0), s.AddrsStr(1)
-	staleForecaster, offTargetForecaster, absentInferer := s.AddrsStr(2), s.AddrsStr(3), s.AddrsStr(5)
+	inferer0, inferer1, inferer2 := s.AddrsStr(0), s.AddrsStr(1), s.AddrsStr(2)
+	staleForecaster, offTargetForecaster, absentInferer := s.AddrsStr(3), s.AddrsStr(4), s.AddrsStr(5)
 	for _, worker := range []string{inferer0, inferer1, staleForecaster, offTargetForecaster} {
 		_, err = s.EmissionsMsgServer().Register(s.Ctx(), &types.RegisterRequest{
 			Sender:    worker,
 			TopicId:   topicId,
 			IsReputer: false,
-			Owner:     s.AddrsStr(4),
+			Owner:     s.AddrsStr(6),
 		})
 		s.Require().NoError(err)
 	}
@@ -798,7 +805,7 @@ func (s *WorkerTestSuite) TestCloseWorkerNonceReportsDiscardedForecasters() {
 	mustBounded := func(x string) alloraMath.BoundedExp40Dec {
 		return alloraMath.MustNewBoundedExp40DecFromString(x)
 	}
-	for i, inferer := range []string{inferer0, inferer1} {
+	for i, inferer := range []string{inferer0, inferer1, inferer2} {
 		input := types.InputInference{
 			TopicId:     topicId,
 			BlockHeight: blockHeight,
@@ -816,17 +823,21 @@ func (s *WorkerTestSuite) TestCloseWorkerNonceReportsDiscardedForecasters() {
 		s.Require().NoError(s.WorkerKeeper().AddActiveInferer(s.Ctx(), topicId, inferer))
 	}
 
-	forecast := func(forecaster string, height int64, inferer string) types.Forecast {
+	forecast := func(forecaster string, height int64, inferer ...string) types.Forecast {
+		elements := make([]*types.ForecastElement, len(inferer))
+		for i := range inferer {
+			elements[i] = &types.ForecastElement{Inferer: inferer[i], Value: alloraMath.MustNewDecFromString("0.15")}
+		}
 		return types.Forecast{
 			TopicId:          topicId,
 			BlockHeight:      height,
 			Forecaster:       forecaster,
-			ForecastElements: []*types.ForecastElement{{Inferer: inferer, Value: alloraMath.MustNewDecFromString("0.15")}},
+			ForecastElements: elements,
 			ExtraData:        nil,
 		}
 	}
 	forecasts := []types.Forecast{
-		forecast(inferer0, blockHeight, inferer1),
+		forecast(inferer0, blockHeight, inferer1, inferer2),
 		forecast(staleForecaster, blockHeight-1, inferer0),
 		forecast(offTargetForecaster, blockHeight, absentInferer),
 	}
@@ -855,4 +866,93 @@ func (s *WorkerTestSuite) TestCloseWorkerNonceReportsDiscardedForecasters() {
 	for _, discarded := range event.DiscardedAddresses {
 		s.Require().NotContains(event.Addresses, discarded)
 	}
+}
+
+// typedEventsOf returns every event of the requested concrete proto type the
+// manager holds, in emission order. T is a pointer to the event message.
+func typedEventsOf[T any](em sdk.EventManagerI) []T {
+	out := make([]T, 0)
+	for _, ev := range em.Events() {
+		msg, err := sdk.ParseTypedEvent(abci.Event(ev))
+		if err != nil {
+			continue
+		}
+		if typed, ok := msg.(T); ok {
+			out = append(out, typed)
+		}
+	}
+	return out
+}
+
+// On a topic's first multi-inferer epoch every inferer is new: the combined
+// inference is a uniform average of the inferer values and forecasters
+// contribute nothing, so the network inference weight events must report one
+// weight of 1 per inferer and no forecaster weights.
+func (s *WorkerTestSuite) TestNetworkInferenceWeightsAreAppliedValuesWhenAllInferersAreNew() {
+	s.SetupTest()
+	ctx := s.Ctx()
+	keeper := s.EmissionsKeeper()
+	blockHeight := int64(100)
+
+	topicId := s.CreateTopic(testutil.WithOutputArity(types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE))
+	topic, err := s.TopicKeeper().GetTopic(ctx, topicId)
+	s.Require().NoError(err)
+	s.Require().True(topic.InitialRegret.IsZero(), "a fresh topic has zero initial regret")
+
+	worker0, worker1 := s.AddrsStr(0), s.AddrsStr(1)
+	forecaster0 := s.AddrsStr(4)
+	inferences := &types.Inferences{
+		Inferences: []*types.Inference{
+			{Inferer: worker0, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("1.0")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+			{Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("3.0")}, TopicId: topicId, BlockHeight: blockHeight, ExtraData: nil, Proof: ""},
+		},
+	}
+	forecasts := &types.Forecasts{
+		Forecasts: []*types.Forecast{
+			{
+				Forecaster: forecaster0,
+				ForecastElements: []*types.ForecastElement{
+					{Inferer: worker0, Value: alloraMath.MustNewDecFromString("0.5")},
+					{Inferer: worker1, Value: alloraMath.MustNewDecFromString("4.5")},
+				},
+				TopicId:     topicId,
+				BlockHeight: blockHeight,
+				ExtraData:   nil,
+			},
+		},
+	}
+
+	s.TopicKeeper().SetLastMedianInferences(ctx, topicId, alloraMath.MustNewDecFromString("2.0")) //nolint:errcheck // fixed values
+	s.TopicKeeper().SetMadInferences(ctx, topicId, alloraMath.MustNewDecFromString("1.0"))        //nolint:errcheck // fixed values
+	params, err := s.ParamsKeeper().GetParams(ctx)
+	s.Require().NoError(err)
+	_, _, err = s.TopicKeeper().RegisterEpochLabels(
+		ctx, topicId, topic.LabelCaseSensitive, blockHeight,
+		[]string{"y"}, params.MaxCanonicalLabelByteLength, params.MaxEpochLabelRegistrySize,
+	)
+	s.Require().NoError(err)
+
+	err = actorutils.ProcessAndStoreNetworkInferences(keeper, ctx, topic, blockHeight, inferences, forecasts)
+	s.Require().NoError(err)
+
+	infererEvents := typedEventsOf[*types.EventNetworkInferenceInfererWeightsSet](ctx.EventManager())
+	s.Require().Len(infererEvents, 1, "one combined inference emits one inferer weight event")
+	got := infererEvents[0]
+	wantAddresses := []string{worker0, worker1}
+	sort.Strings(wantAddresses)
+	s.Require().Equal(wantAddresses, got.Addresses, "addresses are emitted in lexicographic order")
+	s.Require().Len(got.Weights, 2)
+	for i, weight := range got.Weights {
+		s.Require().True(weight.Equal(alloraMath.OneDec()),
+			"inferer %s weight is %s; the all-new epoch applies a uniform weight of 1, not the regret-informed value", got.Addresses[i], weight)
+	}
+
+	forecasterEvents := typedEventsOf[*types.EventNetworkInferenceForecasterWeightsSet](ctx.EventManager())
+	s.Require().Empty(forecasterEvents, "forecasters contribute nothing to an all-new epoch")
+
+	bundle, err := keeper.GetNetworkInferences(ctx, topicId, blockHeight)
+	s.Require().NoError(err)
+	s.Require().Len(bundle.CombinedValue, 1)
+	s.Require().True(bundle.CombinedValue[0].Value.Equal(alloraMath.MustNewDecFromString("2.0")),
+		"uniform average of 1.0 and 3.0 is 2.0, got %s", bundle.CombinedValue[0].Value)
 }

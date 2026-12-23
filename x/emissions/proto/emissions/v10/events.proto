@@ -75,6 +75,25 @@ enum TopicStatusChangeReason {
   TOPIC_STATUS_CHANGE_REASON_EVICTED_BY_EQUAL_WEIGHT = 7;
 }
 
+// Outcome of merit-based sortition for a worker or reputer payload submission.
+// UNSPECIFIED is the zero value so events emitted before this field existed
+// decode as "unknown" rather than as a specific outcome.
+enum PayloadAdmissionOutcome {
+  // Legacy events emitted before the field existed; the outcome is unknown.
+  PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED = 0;
+  // The payload was admitted into the active set at submission time. This is
+  // not a guarantee of final-set membership: the actor can still be evicted
+  // later in the same window by a higher-scoring submission.
+  PAYLOAD_ADMISSION_OUTCOME_ADMITTED = 1;
+  // The submission passed validation but was not admitted into the active
+  // set; only score/liveness side effects were recorded.
+  PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED = 2;
+  // No forecast element survived filtering to top inferers, so the forecast
+  // never reached sortition. The emitted event still carries the submitted
+  // elements, none of them was accepted or stored.
+  PAYLOAD_ADMISSION_OUTCOME_NO_ELEMENTS_ACCEPTED = 3;
+}
+
 message EventScoresSet {
   ActorType actor_type = 1;
   uint64 topic_id = 2;
@@ -223,6 +242,9 @@ message EventInsertInfererPayload {
   ];
   bytes extra_data = 5;
   repeated InputLabeledValue values = 6;
+  // Outcome of sortition for this submission. Final membership of the active
+  // set is published at window close by EventActiveInferersSet.
+  PayloadAdmissionOutcome admission_outcome = 7;
 }
 
 message EventInsertForecasterPayload {
@@ -236,6 +258,29 @@ message EventInsertForecasterPayload {
     (gogoproto.nullable) = false
   ];
   bytes extra_data = 6;
+  // Outcome of sortition for this submission. Final membership of the active
+  // set is published at window close by EventActiveForecastersSet.
+  PayloadAdmissionOutcome admission_outcome = 7;
+}
+
+// Emitted when an admitted inferer's inference is removed from the active set
+// because a higher-scoring inferer took its slot during the same submission
+// window. Enables block-by-block reconstruction of the active set.
+message EventInferenceEvictedFromActiveSet {
+  uint64 topic_id = 1;
+  int64 nonce = 2;
+  string evicted_inferer = 3;
+  string evicting_inferer = 4;
+}
+
+// Emitted when an admitted forecaster's forecast is removed from the active
+// set because a higher-scoring forecaster took its slot during the same
+// submission window. Enables block-by-block reconstruction of the active set.
+message EventForecastEvictedFromActiveSet {
+  uint64 topic_id = 1;
+  int64 nonce = 2;
+  string evicted_forecaster = 3;
+  string evicting_forecaster = 4;
 }
 
 message EventCreateNewTopic {
@@ -330,10 +375,37 @@ message EventRewardDelegateStake {
 }
 
 message EventInsertReputerPayload {
+  reserved 4;
   uint64 topic_id = 1;
   int64 nonce = 2;
   string reputer = 3;
   EventValueBundle bundle = 5;
+  // Outcome of sortition for this submission. Final membership of the active
+  // set is published at window close by EventActiveReputersSet.
+  PayloadAdmissionOutcome admission_outcome = 6;
+}
+
+// Emitted when an admitted reputer's loss bundle is removed from the active
+// set because a higher-scoring reputer took its slot during the same
+// submission window. Enables block-by-block reconstruction of the active set.
+message EventReputerLossEvictedFromActiveSet {
+  uint64 topic_id = 1;
+  int64 nonce = 2;
+  string evicted_reputer = 3;
+  string evicting_reputer = 4;
+}
+
+// Emitted when a reputer's pending submission (the active marker and the
+// stored loss bundle) is retired without a sortition eviction, because the
+// nonce it was stored for was closed, or the nonce was pruned and can no
+// longer be closed. Enables block-by-block reconstruction of pending
+// submissions.
+message EventReputerSubmissionRetired {
+  uint64 topic_id = 1;
+  // Nonce the retired submission was stored for; 0 when the stored bundle was
+  // missing or unreadable and the marker was retired without one.
+  int64 nonce = 2;
+  string reputer = 3;
 }
 
 message EventReputerRegistered {
@@ -365,6 +437,10 @@ message EventWorkerUnregistered {
   string worker = 2;
 }
 
+// Fee revenue credited to a topic, and the total stored afterwards.
+// FundTopic emits this even when amount is zero, reporting the unchanged total.
+// A zero registration fee, data-sending fee, or create-topic fee emits no
+// event, because nothing was credited.
 message EventFundTopic {
   uint64 topic_id = 1;
   string funder = 2;
@@ -374,6 +450,23 @@ message EventFundTopic {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+  string new_revenue = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  TopicFundSource source = 5;
+}
+
+enum TopicFundSource {
+  TOPIC_FUND_SOURCE_UNSPECIFIED = 0;
+  TOPIC_FUND_SOURCE_TOPIC_CREATION = 1;
+  TOPIC_FUND_SOURCE_TOPIC_FUNDING = 2;
+  TOPIC_FUND_SOURCE_WORKER_REGISTRATION = 3;
+  TOPIC_FUND_SOURCE_REPUTER_REGISTRATION = 4;
+  TOPIC_FUND_SOURCE_WORKER_SUBMISSION = 5;
+  TOPIC_FUND_SOURCE_REPUTER_SUBMISSION = 6;
 }
 
 message EventParamsSet {
@@ -460,6 +553,32 @@ message EventTopicReputerWhitelistAdded {
 }
 
 message EventTopicReputerWhitelistRemoved {
+  uint64 topic_id = 1;
+  string address = 2;
+}
+
+message EventGlobalForecasterWhitelistAdded {
+  string address = 1;
+}
+
+message EventGlobalForecasterWhitelistRemoved {
+  string address = 1;
+}
+
+message EventTopicForecasterWhitelistEnabled {
+  uint64 topic_id = 1;
+}
+
+message EventTopicForecasterWhitelistDisabled {
+  uint64 topic_id = 1;
+}
+
+message EventTopicForecasterWhitelistAdded {
+  uint64 topic_id = 1;
+  string address = 2;
+}
+
+message EventTopicForecasterWhitelistRemoved {
   uint64 topic_id = 1;
   string address = 2;
 }
@@ -745,7 +864,11 @@ message EventNetworkInferenceInfererWeightsSet {
   // The epoch nonce, kept under this name for compatibility; read
   // nonce instead.
   int64 nonce_block_height = 2 [deprecated = true];
+  // The inferers that contributed to the combined inference.
   repeated string addresses = 3;
+  // The weights the combined inference was computed with. On a topic's first
+  // multi-inferer epoch (every inferer is new) this is 1 per inferer; otherwise
+  // it is the regret-informed weight of each inferer.
   repeated string weights = 4 [
     (gogoproto.customtype) = "github.com/allora-network/allora-chain/math.Dec",
     (gogoproto.nullable) = false
@@ -759,7 +882,12 @@ message EventNetworkInferenceForecasterWeightsSet {
   // The epoch nonce, kept under this name for compatibility; read
   // nonce instead.
   int64 nonce_block_height = 2 [deprecated = true];
+  // The forecasters whose forecast-implied inferences contributed to the
+  // combined inference.
   repeated string addresses = 3;
+  // The regret-informed weight of each forecaster in the combined inference.
+  // The event is not emitted on a topic's first multi-inferer epoch (every
+  // inferer is new), because forecasters contribute nothing to it.
   repeated string weights = 4 [
     (gogoproto.customtype) = "github.com/allora-network/allora-chain/math.Dec",
     (gogoproto.nullable) = false
@@ -914,35 +1042,34 @@ message EventRewardPayoutFailed {
   RewardPayoutFailureReason reason = 6;
 }
 
-// Emitted when a topic's reward goes back to the ecosystem account because
-// the topic had no reward nonce to settle the reward against.
-message EventTopicRewardForfeitedNoRewardNonce {
-  uint64 topic_id = 1;
-  // The topic's EpochLastEnded. For a topic rewarded in this block, this is
-  // the height of the block the event is emitted in.
-  int64 epoch = 2;
-  // The coins moved to the ecosystem account, zero when the reward was under
-  // one unit and nothing moved.
-  string amount = 3 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+// Why a topic's reward went back to the ecosystem account.
+enum TopicRewardForfeitReason {
+  TOPIC_REWARD_FORFEIT_REASON_UNSPECIFIED = 0;
+  // The topic had no reward nonce to settle the reward against. This is normal
+  // operation, not a failure: a topic that has not yet closed an epoch with
+  // reputer losses has nothing to settle.
+  TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE = 1;
+  // Reading the topic's reward nonce failed. Nothing is claimed about the
+  // nonce.
+  TOPIC_REWARD_FORFEIT_REASON_NONCE_READ_FAILED = 2;
+  // Distributing and paying the reward out to the topic's actors failed.
+  TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED = 3;
 }
 
-// Emitted when a topic's reward goes back to the ecosystem account because
-// distributing and paying it out to the topic's actors failed.
-message EventTopicRewardForfeitedDistributionFailed {
+// Emitted when a topic's reward goes back to the ecosystem account instead of
+// being paid to the topic's actors. `reason` says why.
+message EventTopicRewardForfeited {
   uint64 topic_id = 1;
   // The topic's EpochLastEnded. For a topic rewarded in this block, this is
   // the height of the block the event is emitted in.
   int64 epoch = 2;
-  // The reward nonce whose settlement failed.
-  int64 reward_nonce = 3;
+  TopicRewardForfeitReason reason = 3;
+  // The reward nonce whose settlement failed. Set only when the reason is
+  // TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED; zero otherwise.
+  int64 reward_nonce = 4;
   // The coins moved to the ecosystem account, zero when the reward was under
   // one unit and nothing moved.
-  string amount = 4 [
+  string amount = 5 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,

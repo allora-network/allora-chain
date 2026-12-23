@@ -52,7 +52,7 @@ jobs:
           # Matches go.mod's toolchain directive and the pin used by
           # go-hardened.yml / go-vuln-scan.yml so release artifacts are
           # produced by the same Go version as the hardened CI path.
-          go-version: '1.23.5'
+          go-version: '1.26.11'
       -
         name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6

@@ -22,7 +22,7 @@ import (
 // handle to various node data
 type TestConfig struct {
 	T              *testing.T
-	Client         Client                     // a testcommon.Client which holds several cosmosclient.Client instances
+	Client         *Client                    // a testcommon.Client which holds several cosmosclient.Client instances
 	AlloraHomeDir  string                     // home directory for the allora keystore
 	FaucetAcc      cosmosaccount.Account      // account info for the faucet
 	FaucetAddr     string                     // faucets address, string encoded bech32
@@ -98,13 +98,13 @@ func NewTestConfig(
 	require.NoError(t, err)
 
 	encCfg := moduletestutil.MakeTestEncodingConfig(
-		mint.AppModuleBasic{},    //nolint:exhaustruct
-		emissions.AppModule{},    //nolint:exhaustruct
-		auth.AppModule{},         //nolint:exhaustruct
-		bank.AppModule{},         //nolint:exhaustruct
-		distribution.AppModule{}, //nolint:exhaustruct
-		gov.AppModule{},          //nolint:exhaustruct
-		upgrade.AppModule{},      //nolint:exhaustruct
+		mint.AppModuleBasic{},    //nolint:exhaustruct_v5
+		emissions.AppModule{},    //nolint:exhaustruct_v5
+		auth.AppModule{},         //nolint:exhaustruct_v5
+		bank.AppModule{},         //nolint:exhaustruct_v5
+		distribution.AppModule{}, //nolint:exhaustruct_v5
+		gov.AppModule{},          //nolint:exhaustruct_v5
+		upgrade.AppModule{},      //nolint:exhaustruct_v5
 	)
 
 	return TestConfig{

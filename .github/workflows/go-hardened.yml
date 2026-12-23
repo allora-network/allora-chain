@@ -29,18 +29,19 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     uses: allora-network/ci-workflows-private/.github/workflows/go-install-hardened.yml@v1
     with:
-      # Pinned to match the `toolchain` directive in go.mod. Keeps
-      # the hardened install check deterministic across runs instead
-      # of tracking whatever "stable" resolves to. Sibling workflows
-      # (golangci-lint.yml @ 1.23.6, format_and_test.yml @ 1.22.x)
-      # diverge today; centralizing on go.mod's toolchain is tracked
-      # as a follow-up.
-      go_version: '1.23.5'
+      # Pinned to match the `toolchain` directive in go.mod (go1.26.11).
+      # Keeps the hardened install check deterministic across runs instead
+      # of tracking whatever "stable" resolves to; the sibling workflows
+      # (golangci-lint.yml, format_and_test.yml, goreleaser.yml,
+      # go-vuln-scan.yml) use the same patch. A floating minor would pick
+      # up a later 1.26 release on its own.
+      go_version: '1.26.11'
       # CGO disabled to match the rest of the CI matrix (golangci-lint.yml,
       # format_and_test.yml, goreleaser.yml) and the release-build
       # toolchain (.goreleaser.yaml sets CGO_ENABLED=0 per-build).
       # Investigation while resolving PR #952 confirmed CGO is not
-      # actually required by this module:
+      # actually required by this module (re-checked after the Go 1.26
+      # bump on dev):
       #   - `rg -i 'wasmvm|libwasmvm|cosmwasm' go.mod go.sum` → 0 matches
       #   - `rg -l 'import\s+"C"' --type go` → 0 matches
       # The earlier "cosmwasm/wasmvm requires CGO" justification was

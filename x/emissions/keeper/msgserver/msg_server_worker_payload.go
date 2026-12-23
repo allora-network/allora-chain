@@ -29,27 +29,42 @@ func (ms msgServer) InsertWorkerPayload(ctx context.Context, msg *types.InsertWo
 	if err != nil {
 		return nil, errorsmod.Wrapf(err, "Error validating worker address")
 	}
-	canSubmit, err := ms.wlk.CanSubmitWorkerPayload(ctx, msg.WorkerDataBundle.TopicId, msg.WorkerDataBundle.Worker)
-	if err != nil {
-		return nil, errorsmod.Wrapf(err, "Error checking if worker can submit payload")
-	} else if !canSubmit {
-		return nil, errorsmod.Wrapf(types.ErrNotPermittedToSubmitWorkerPayload, "Worker is not permitted to submit payload")
-	}
 
-	if err := msg.WorkerDataBundle.Validate(); err != nil {
-		return nil, errorsmod.Wrapf(err, "Error validating worker data bundle")
+	// Per-artifact whitelist: an inference requires the worker (inferer) gate,
+	// a forecast requires the forecaster gate. A bundle that carries both is
+	// rejected unless the actor holds both permissions.
+	inferenceForecastsBundle := msg.WorkerDataBundle.GetInferenceForecastsBundle()
+	if inferenceForecastsBundle != nil && inferenceForecastsBundle.GetInference() != nil {
+		canSubmit, err := ms.wlk.CanSubmitInferencePayload(ctx, msg.WorkerDataBundle.TopicId, msg.WorkerDataBundle.Worker)
+		if err != nil {
+			return nil, errorsmod.Wrapf(err, "Error checking if worker can submit inference payload")
+		} else if !canSubmit {
+			return nil, errorsmod.Wrapf(types.ErrNotPermittedToSubmitWorkerPayload, "Worker is not permitted to submit inference payload")
+		}
+	}
+	if inferenceForecastsBundle != nil && inferenceForecastsBundle.GetForecast() != nil {
+		canSubmit, err := ms.wlk.CanSubmitForecasterPayload(ctx, msg.WorkerDataBundle.TopicId, msg.WorkerDataBundle.Worker)
+		if err != nil {
+			return nil, errorsmod.Wrapf(err, "Error checking if worker can submit forecaster payload")
+		} else if !canSubmit {
+			return nil, errorsmod.Wrapf(types.ErrNotPermittedToSubmitForecasterPayload, "Worker is not permitted to submit forecaster payload")
+		}
 	}
 
 	moduleParams, err := ms.pk.GetParams(ctx)
 	if err != nil {
 		return nil, errorsmod.Wrapf(err, "Error getting params")
 	}
-	blockHeight := sdkCtx.BlockHeight()
-
+	// Reject an oversized payload before walking its forecast elements.
 	err = checkInputLength(moduleParams.MaxSerializedMsgLength, msg)
 	if err != nil {
 		return nil, err
 	}
+
+	if err := msg.WorkerDataBundle.Validate(); err != nil {
+		return nil, errorsmod.Wrapf(err, "Error validating worker data bundle")
+	}
+	blockHeight := sdkCtx.BlockHeight()
 
 	nonce := msg.WorkerDataBundle.Nonce
 	topicId := msg.WorkerDataBundle.TopicId
@@ -83,13 +98,12 @@ func (ms msgServer) InsertWorkerPayload(ctx context.Context, msg *types.InsertWo
 		return nil, errorsmod.Wrapf(types.ErrAddressNotRegistered, "worker is not registered in this topic")
 	}
 
-	err = sendEffectiveRevenueActivateTopicIfWeightSufficient(ctx, ms, msg.Sender, topicId, moduleParams.DataSendingFee)
+	newRevenue, credited, err := ms.sendEffectiveRevenue(ctx, msg.Sender, topicId, moduleParams.DataSendingFee)
 	if err != nil {
 		return nil, err
 	}
 
 	inputBundle := msg.WorkerDataBundle
-	inferenceForecastsBundle := inputBundle.GetInferenceForecastsBundle()
 	// Convert (and validate) the forecast up front so a malformed forecast fails
 	// the tx before any inference state is written; it is processed after inferences.
 	var forecast *types.Forecast
@@ -110,6 +124,17 @@ func (ms msgServer) InsertWorkerPayload(ctx context.Context, msg *types.InsertWo
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	// Emit the credit after the payload events and before activation, so a
+	// funding-caused status event is last. A zero fee was not credited.
+	if credited {
+		types.EmitNewFundTopicEvent(ctx, topicId, msg.Sender, moduleParams.DataSendingFee, newRevenue, types.TopicFundSource_TOPIC_FUND_SOURCE_WORKER_SUBMISSION)
+	}
+
+	if err = ms.activateTopicIfWeightAtLeastGlobalMin(ctx, topicId); err != nil {
+		sdk.UnwrapSDKContext(ctx).Logger().Error("Failed to activate topic", "error", err)
+		return nil, err
 	}
 
 	return &types.InsertWorkerPayloadResponse{}, nil
@@ -152,6 +177,9 @@ func (ms msgServer) processWorkerInferencePayload(
 		if err := ms.wk.CommitNonAdmittedInference(sdkCtx, topic, nonceBlockHeight, plan); err != nil {
 			return errorsmod.Wrap(err, "Error committing non-admitted inference")
 		}
+		// The submission passed validation, so it is visible to indexers even
+		// though its inference was not stored.
+		types.EmitNewInsertInfererPayloadEvent(ctx, msg.WorkerDataBundle, types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED)
 		return nil
 	}
 
@@ -170,8 +198,9 @@ func (ms msgServer) processWorkerInferencePayload(
 	if err := ms.wk.CommitAdmittedInference(sdkCtx, topic, nonceBlockHeight, inference, plan); err != nil {
 		return errorsmod.Wrap(err, "Error committing admitted inference")
 	}
-	// Emitted only on admission: a not-admitted inferer returns above without an event.
-	types.EmitNewInsertInfererPayloadEvent(ctx, msg.WorkerDataBundle)
+	// Emitted for every inference submission that passes validation, admitted
+	// or not; admission_outcome distinguishes the cases for indexers.
+	types.EmitNewInsertInfererPayloadEvent(ctx, msg.WorkerDataBundle, types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_ADMITTED)
 	return nil
 }
 
@@ -240,43 +269,42 @@ func (ms msgServer) processWorkerForecastPayload(
 	}
 
 	_, _, topNInferer := actorutils.FindTopNByScoreDesc(
-		sdkCtx,
 		moduleParams.MaxElementsPerForecast,
 		latestScoresForForecastedInferers,
 		forecast.BlockHeight,
 	)
 
-	// Remove duplicate forecast elements.
 	acceptedForecastElements := make([]*types.ForecastElement, 0)
-	seenInferers := make(map[string]bool)
 	for _, el := range forecast.ForecastElements {
-		notAlreadySeen := !seenInferers[el.Inferer]
-		_, isTopInferer := topNInferer[el.Inferer]
-		if notAlreadySeen && isTopInferer {
+		if _, isTopInferer := topNInferer[el.Inferer]; isTopInferer {
 			acceptedForecastElements = append(acceptedForecastElements, el)
-			seenInferers[el.Inferer] = true
 		}
 	}
 
+	admissionOutcome := types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NO_ELEMENTS_ACCEPTED
 	if len(acceptedForecastElements) > 0 {
 		forecast.ForecastElements = acceptedForecastElements
-		if err := ms.wk.AppendForecast(sdkCtx, topic, nonceBlockHeight, forecast, moduleParams.MaxTopForecastersToReward); err != nil {
+		var err error
+		admissionOutcome, err = ms.wk.AppendForecast(sdkCtx, topic, nonceBlockHeight, forecast, moduleParams.MaxTopForecastersToReward)
+		if err != nil {
 			return errorsmod.Wrapf(err, "Error appending forecast")
 		}
-
-		// Emitted only when forecast elements were actually stored: a fully
-		// filtered-out forecast returns without an event, mirroring the
-		// admission-gated inference path in processWorkerInferencePayload.
-		eventBundle := &types.WorkerDataBundle{
-			Worker:  inputBundle.Worker,
-			Nonce:   inputBundle.Nonce,
-			TopicId: inputBundle.TopicId,
-			InferenceForecastsBundle: &types.InferenceForecastBundle{
-				Inference: nil,
-				Forecast:  forecast,
-			},
-		}
-		types.EmitNewInsertForecasterPayloadEvent(ctx, eventBundle)
 	}
+
+	// Emitted for every forecast that passes validation, whether or not any
+	// element survived filtering or the forecast was admitted by sortition;
+	// admission_outcome distinguishes the cases for indexers. With
+	// NO_ELEMENTS_ACCEPTED the event still carries the submitted elements;
+	// none of them was accepted.
+	eventBundle := &types.WorkerDataBundle{
+		Worker:  inputBundle.Worker,
+		Nonce:   inputBundle.Nonce,
+		TopicId: inputBundle.TopicId,
+		InferenceForecastsBundle: &types.InferenceForecastBundle{
+			Inference: nil,
+			Forecast:  forecast,
+		},
+	}
+	types.EmitNewInsertForecasterPayloadEvent(ctx, eventBundle, admissionOutcome)
 	return nil
 }

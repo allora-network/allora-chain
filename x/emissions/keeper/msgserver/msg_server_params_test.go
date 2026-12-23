@@ -19,7 +19,7 @@ func (s *MsgServerTestSuite) TestUpdateAllParams() {
 	err := s.WhitelistsKeeper().AddWhitelistAdmin(ctx, adminAddr.String())
 	require.NoError(err)
 
-	newParams := &types.OptionalParams{ //nolint:exhaustruct
+	newParams := &types.OptionalParams{ //nolint:exhaustruct_v5
 		Version:                             []string{"1234"},
 		MinTopicWeight:                      []alloraMath.Dec{alloraMath.NewDecFromInt64(1234)},
 		RequiredMinimumStake:                []cosmosMath.Int{cosmosMath.NewInt(1234)},
@@ -71,6 +71,7 @@ func (s *MsgServerTestSuite) TestUpdateAllParams() {
 		LambdaInitialScore:                  []alloraMath.Dec{alloraMath.MustNewDecFromString("2")},
 		GlobalWorkerWhitelistEnabled:        []bool{true},
 		GlobalReputerWhitelistEnabled:       []bool{true},
+		GlobalForecasterWhitelistEnabled:    []bool{true},
 		GlobalAdminWhitelistAppended:        []bool{true},
 		MaxWhitelistInputArrayLength:        []uint64{10},
 		MinWeightThresholdForStdnorm:        []alloraMath.Dec{alloraMath.MustNewDecFromString("0.000001")},
@@ -142,12 +143,89 @@ func (s *MsgServerTestSuite) TestUpdateAllParams() {
 	require.Equal(newParams.LambdaInitialScore[0], updatedParams.LambdaInitialScore)
 	require.Equal(newParams.GlobalWorkerWhitelistEnabled[0], updatedParams.GlobalWorkerWhitelistEnabled)
 	require.Equal(newParams.GlobalReputerWhitelistEnabled[0], updatedParams.GlobalReputerWhitelistEnabled)
+	require.Equal(newParams.GlobalForecasterWhitelistEnabled[0], updatedParams.GlobalForecasterWhitelistEnabled)
 	require.Equal(newParams.GlobalAdminWhitelistAppended[0], updatedParams.GlobalAdminWhitelistAppended)
 	require.Equal(newParams.MaxWhitelistInputArrayLength[0], updatedParams.MaxWhitelistInputArrayLength)
 	require.Equal(newParams.MinWeightThresholdForStdnorm[0], updatedParams.MinWeightThresholdForStdnorm)
 	require.Equal(newParams.MaxCanonicalLabelByteLength[0], updatedParams.MaxCanonicalLabelByteLength)
 	require.Equal(newParams.MaxTopicLabelWhitelistSize[0], updatedParams.MaxTopicLabelWhitelistSize)
 	require.Equal(newParams.MaxEpochLabelRegistrySize[0], updatedParams.MaxEpochLabelRegistrySize)
+}
+
+func (s *MsgServerTestSuite) TestUpdateParamsRejectsZeroMaxUnfulfilledRequests() {
+	ctx, msgServer := s.Ctx(), s.EmissionsMsgServer()
+	require := s.Require()
+
+	adminPrivateKey := secp256k1.GenPrivKey()
+	adminAddr := sdk.AccAddress(adminPrivateKey.PubKey().Address())
+	require.NoError(s.WhitelistsKeeper().AddWhitelistAdmin(ctx, adminAddr.String()))
+
+	before, err := s.ParamsKeeper().GetParams(ctx)
+	require.NoError(err)
+
+	testCases := []struct {
+		name   string
+		params *types.OptionalParams
+	}{
+		{
+			name: "worker cap",
+			params: &types.OptionalParams{ //nolint:exhaustruct_v5
+				MaxUnfulfilledWorkerRequests: []uint64{0},
+			},
+		},
+		{
+			name: "reputer cap",
+			params: &types.OptionalParams{ //nolint:exhaustruct_v5
+				MaxUnfulfilledReputerRequests: []uint64{0},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			response, err := msgServer.UpdateParams(ctx, &types.UpdateParamsRequest{
+				Sender: adminAddr.String(),
+				Params: tc.params,
+			})
+			require.ErrorIs(err, types.ErrValidationMustBeGreaterthanZero)
+			require.Nil(response)
+
+			after, err := s.ParamsKeeper().GetParams(ctx)
+			require.NoError(err)
+			require.Equal(before, after)
+		})
+	}
+}
+
+// TestUpdateGlobalForecasterWhitelistEnabled covers both transitions while
+// ensuring that updating only this field leaves every other parameter unchanged.
+func (s *MsgServerTestSuite) TestUpdateGlobalForecasterWhitelistEnabled() {
+	ctx, msgServer := s.Ctx(), s.EmissionsMsgServer()
+	require := s.Require()
+
+	adminPrivateKey := secp256k1.GenPrivKey()
+	adminAddr := sdk.AccAddress(adminPrivateKey.PubKey().Address())
+	require.NoError(s.WhitelistsKeeper().AddWhitelistAdmin(ctx, adminAddr.String()))
+
+	before, err := s.ParamsKeeper().GetParams(ctx)
+	require.NoError(err)
+	require.True(before.GlobalForecasterWhitelistEnabled)
+
+	for _, want := range []bool{false, true} {
+		_, err = msgServer.UpdateParams(ctx, &types.UpdateParamsRequest{
+			Sender: adminAddr.String(),
+			Params: &types.OptionalParams{ //nolint:exhaustruct_v5
+				GlobalForecasterWhitelistEnabled: []bool{want},
+			},
+		})
+		require.NoError(err)
+
+		after, err := s.ParamsKeeper().GetParams(ctx)
+		require.NoError(err)
+		expected := before
+		expected.GlobalForecasterWhitelistEnabled = want
+		require.Equal(expected, after)
+	}
 }
 
 // TestUpdateMinTopInferersToReward covers updating only the floor: it changes and
@@ -166,7 +244,7 @@ func (s *MsgServerTestSuite) TestUpdateMinTopInferersToReward() {
 	for _, want := range []uint64{5, 0} {
 		_, err = msgServer.UpdateParams(ctx, &types.UpdateParamsRequest{
 			Sender: adminAddr.String(),
-			Params: &types.OptionalParams{ //nolint:exhaustruct
+			Params: &types.OptionalParams{ //nolint:exhaustruct_v5
 				MinTopInferersToReward: []uint64{want},
 			},
 		})
@@ -201,7 +279,7 @@ func (s *MsgServerTestSuite) TestUpdateMaxCanonicalLabelByteLength() {
 	}{
 		{
 			name: "valid update",
-			params: &types.OptionalParams{ //nolint:exhaustruct
+			params: &types.OptionalParams{ //nolint:exhaustruct_v5
 				MaxCanonicalLabelByteLength: []uint64{32},
 			},
 			wantErr: false,
@@ -209,7 +287,7 @@ func (s *MsgServerTestSuite) TestUpdateMaxCanonicalLabelByteLength() {
 		},
 		{
 			name: "empty repeated leaves value unchanged",
-			params: &types.OptionalParams{ //nolint:exhaustruct
+			params: &types.OptionalParams{ //nolint:exhaustruct_v5
 				Version: []string{"proto-01-no-op"},
 			},
 			wantErr: false,
@@ -219,7 +297,7 @@ func (s *MsgServerTestSuite) TestUpdateMaxCanonicalLabelByteLength() {
 		},
 		{
 			name: "zero rejected",
-			params: &types.OptionalParams{ //nolint:exhaustruct
+			params: &types.OptionalParams{ //nolint:exhaustruct_v5
 				MaxCanonicalLabelByteLength: []uint64{0},
 			},
 			wantErr: true,
@@ -229,7 +307,7 @@ func (s *MsgServerTestSuite) TestUpdateMaxCanonicalLabelByteLength() {
 		},
 		{
 			name: "above max rejected",
-			params: &types.OptionalParams{ //nolint:exhaustruct
+			params: &types.OptionalParams{ //nolint:exhaustruct_v5
 				MaxCanonicalLabelByteLength: []uint64{types.MaxMaxCanonicalLabelByteLength + 1},
 			},
 			wantErr: true,
@@ -273,7 +351,7 @@ func (s *MsgServerTestSuite) TestUpdateParamsNonWhitelistedUser() {
 	nonAdminAddr := sdk.AccAddress(nonAdminPrivateKey.PubKey().Address())
 
 	// Define new parameters to update
-	newParams := &types.OptionalParams{ //nolint:exhaustruct
+	newParams := &types.OptionalParams{ //nolint:exhaustruct_v5
 		Version: []string{"2.0"}, // example of changing the version
 		// don't update the other params
 	}

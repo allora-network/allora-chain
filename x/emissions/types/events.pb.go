@@ -163,6 +163,127 @@ func (TopicStatusChangeReason) EnumDescriptor() ([]byte, []int) {
 	return fileDescriptor_7b47b818a84180ad, []int{2}
 }
 
+// Outcome of merit-based sortition for a worker or reputer payload submission.
+// UNSPECIFIED is the zero value so events emitted before this field existed
+// decode as "unknown" rather than as a specific outcome.
+type PayloadAdmissionOutcome int32
+
+const (
+	// Legacy events emitted before the field existed; the outcome is unknown.
+	PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED PayloadAdmissionOutcome = 0
+	// The payload was admitted into the active set at submission time. This is
+	// not a guarantee of final-set membership: the actor can still be evicted
+	// later in the same window by a higher-scoring submission.
+	PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_ADMITTED PayloadAdmissionOutcome = 1
+	// The submission passed validation but was not admitted into the active
+	// set; only score/liveness side effects were recorded.
+	PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED PayloadAdmissionOutcome = 2
+	// No forecast element survived filtering to top inferers, so the forecast
+	// never reached sortition. The emitted event still carries the submitted
+	// elements, none of them was accepted or stored.
+	PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NO_ELEMENTS_ACCEPTED PayloadAdmissionOutcome = 3
+)
+
+var PayloadAdmissionOutcome_name = map[int32]string{
+	0: "PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED",
+	1: "PAYLOAD_ADMISSION_OUTCOME_ADMITTED",
+	2: "PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED",
+	3: "PAYLOAD_ADMISSION_OUTCOME_NO_ELEMENTS_ACCEPTED",
+}
+
+var PayloadAdmissionOutcome_value = map[string]int32{
+	"PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED":          0,
+	"PAYLOAD_ADMISSION_OUTCOME_ADMITTED":             1,
+	"PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED":         2,
+	"PAYLOAD_ADMISSION_OUTCOME_NO_ELEMENTS_ACCEPTED": 3,
+}
+
+func (x PayloadAdmissionOutcome) String() string {
+	return proto.EnumName(PayloadAdmissionOutcome_name, int32(x))
+}
+
+func (PayloadAdmissionOutcome) EnumDescriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{3}
+}
+
+type TopicFundSource int32
+
+const (
+	TopicFundSource_TOPIC_FUND_SOURCE_UNSPECIFIED          TopicFundSource = 0
+	TopicFundSource_TOPIC_FUND_SOURCE_TOPIC_CREATION       TopicFundSource = 1
+	TopicFundSource_TOPIC_FUND_SOURCE_TOPIC_FUNDING        TopicFundSource = 2
+	TopicFundSource_TOPIC_FUND_SOURCE_WORKER_REGISTRATION  TopicFundSource = 3
+	TopicFundSource_TOPIC_FUND_SOURCE_REPUTER_REGISTRATION TopicFundSource = 4
+	TopicFundSource_TOPIC_FUND_SOURCE_WORKER_SUBMISSION    TopicFundSource = 5
+	TopicFundSource_TOPIC_FUND_SOURCE_REPUTER_SUBMISSION   TopicFundSource = 6
+)
+
+var TopicFundSource_name = map[int32]string{
+	0: "TOPIC_FUND_SOURCE_UNSPECIFIED",
+	1: "TOPIC_FUND_SOURCE_TOPIC_CREATION",
+	2: "TOPIC_FUND_SOURCE_TOPIC_FUNDING",
+	3: "TOPIC_FUND_SOURCE_WORKER_REGISTRATION",
+	4: "TOPIC_FUND_SOURCE_REPUTER_REGISTRATION",
+	5: "TOPIC_FUND_SOURCE_WORKER_SUBMISSION",
+	6: "TOPIC_FUND_SOURCE_REPUTER_SUBMISSION",
+}
+
+var TopicFundSource_value = map[string]int32{
+	"TOPIC_FUND_SOURCE_UNSPECIFIED":          0,
+	"TOPIC_FUND_SOURCE_TOPIC_CREATION":       1,
+	"TOPIC_FUND_SOURCE_TOPIC_FUNDING":        2,
+	"TOPIC_FUND_SOURCE_WORKER_REGISTRATION":  3,
+	"TOPIC_FUND_SOURCE_REPUTER_REGISTRATION": 4,
+	"TOPIC_FUND_SOURCE_WORKER_SUBMISSION":    5,
+	"TOPIC_FUND_SOURCE_REPUTER_SUBMISSION":   6,
+}
+
+func (x TopicFundSource) String() string {
+	return proto.EnumName(TopicFundSource_name, int32(x))
+}
+
+func (TopicFundSource) EnumDescriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{4}
+}
+
+// Why a topic's reward went back to the ecosystem account.
+type TopicRewardForfeitReason int32
+
+const (
+	TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_UNSPECIFIED TopicRewardForfeitReason = 0
+	// The topic had no reward nonce to settle the reward against. This is normal
+	// operation, not a failure: a topic that has not yet closed an epoch with
+	// reputer losses has nothing to settle.
+	TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE TopicRewardForfeitReason = 1
+	// Reading the topic's reward nonce failed. Nothing is claimed about the
+	// nonce.
+	TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NONCE_READ_FAILED TopicRewardForfeitReason = 2
+	// Distributing and paying the reward out to the topic's actors failed.
+	TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED TopicRewardForfeitReason = 3
+)
+
+var TopicRewardForfeitReason_name = map[int32]string{
+	0: "TOPIC_REWARD_FORFEIT_REASON_UNSPECIFIED",
+	1: "TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE",
+	2: "TOPIC_REWARD_FORFEIT_REASON_NONCE_READ_FAILED",
+	3: "TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED",
+}
+
+var TopicRewardForfeitReason_value = map[string]int32{
+	"TOPIC_REWARD_FORFEIT_REASON_UNSPECIFIED":         0,
+	"TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE":     1,
+	"TOPIC_REWARD_FORFEIT_REASON_NONCE_READ_FAILED":   2,
+	"TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED": 3,
+}
+
+func (x TopicRewardForfeitReason) String() string {
+	return proto.EnumName(TopicRewardForfeitReason_name, int32(x))
+}
+
+func (TopicRewardForfeitReason) EnumDescriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{5}
+}
+
 // Why an unfulfilled nonce was removed from state.
 type NonceExpiredReason int32
 
@@ -198,7 +319,7 @@ func (x NonceExpiredReason) String() string {
 }
 
 func (NonceExpiredReason) EnumDescriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{3}
+	return fileDescriptor_7b47b818a84180ad, []int{6}
 }
 
 type EventScoresSet struct {
@@ -618,6 +739,9 @@ type EventInsertInfererPayload struct {
 	Value     github_com_allora_network_allora_chain_math.BoundedExp40Dec `protobuf:"bytes,4,opt,name=value,proto3,customtype=github.com/allora-network/allora-chain/math.BoundedExp40Dec" json:"value"`
 	ExtraData []byte                                                      `protobuf:"bytes,5,opt,name=extra_data,json=extraData,proto3" json:"extra_data,omitempty"`
 	Values    []*InputLabeledValue                                        `protobuf:"bytes,6,rep,name=values,proto3" json:"values,omitempty"`
+	// Outcome of sortition for this submission. Final membership of the active
+	// set is published at window close by EventActiveInferersSet.
+	AdmissionOutcome PayloadAdmissionOutcome `protobuf:"varint,7,opt,name=admission_outcome,json=admissionOutcome,proto3,enum=emissions.v10.PayloadAdmissionOutcome" json:"admission_outcome,omitempty"`
 }
 
 func (m *EventInsertInfererPayload) Reset()         { *m = EventInsertInfererPayload{} }
@@ -688,6 +812,13 @@ func (m *EventInsertInfererPayload) GetValues() []*InputLabeledValue {
 	return nil
 }
 
+func (m *EventInsertInfererPayload) GetAdmissionOutcome() PayloadAdmissionOutcome {
+	if m != nil {
+		return m.AdmissionOutcome
+	}
+	return PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED
+}
+
 type EventInsertForecasterPayload struct {
 	Forecaster       string                                            `protobuf:"bytes,1,opt,name=forecaster,proto3" json:"forecaster,omitempty"`
 	Nonce            int64                                             `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
@@ -695,6 +826,9 @@ type EventInsertForecasterPayload struct {
 	InfererAddresses []string                                          `protobuf:"bytes,4,rep,name=inferer_addresses,json=infererAddresses,proto3" json:"inferer_addresses,omitempty"`
 	InfererValues    []github_com_allora_network_allora_chain_math.Dec `protobuf:"bytes,5,rep,name=inferer_values,json=infererValues,proto3,customtype=github.com/allora-network/allora-chain/math.Dec" json:"inferer_values"`
 	ExtraData        []byte                                            `protobuf:"bytes,6,opt,name=extra_data,json=extraData,proto3" json:"extra_data,omitempty"`
+	// Outcome of sortition for this submission. Final membership of the active
+	// set is published at window close by EventActiveForecastersSet.
+	AdmissionOutcome PayloadAdmissionOutcome `protobuf:"varint,7,opt,name=admission_outcome,json=admissionOutcome,proto3,enum=emissions.v10.PayloadAdmissionOutcome" json:"admission_outcome,omitempty"`
 }
 
 func (m *EventInsertForecasterPayload) Reset()         { *m = EventInsertForecasterPayload{} }
@@ -765,6 +899,155 @@ func (m *EventInsertForecasterPayload) GetExtraData() []byte {
 	return nil
 }
 
+func (m *EventInsertForecasterPayload) GetAdmissionOutcome() PayloadAdmissionOutcome {
+	if m != nil {
+		return m.AdmissionOutcome
+	}
+	return PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED
+}
+
+// Emitted when an admitted inferer's inference is removed from the active set
+// because a higher-scoring inferer took its slot during the same submission
+// window. Enables block-by-block reconstruction of the active set.
+type EventInferenceEvictedFromActiveSet struct {
+	TopicId         uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	Nonce           int64  `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	EvictedInferer  string `protobuf:"bytes,3,opt,name=evicted_inferer,json=evictedInferer,proto3" json:"evicted_inferer,omitempty"`
+	EvictingInferer string `protobuf:"bytes,4,opt,name=evicting_inferer,json=evictingInferer,proto3" json:"evicting_inferer,omitempty"`
+}
+
+func (m *EventInferenceEvictedFromActiveSet) Reset()         { *m = EventInferenceEvictedFromActiveSet{} }
+func (m *EventInferenceEvictedFromActiveSet) String() string { return proto.CompactTextString(m) }
+func (*EventInferenceEvictedFromActiveSet) ProtoMessage()    {}
+func (*EventInferenceEvictedFromActiveSet) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{7}
+}
+func (m *EventInferenceEvictedFromActiveSet) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventInferenceEvictedFromActiveSet) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventInferenceEvictedFromActiveSet.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventInferenceEvictedFromActiveSet) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventInferenceEvictedFromActiveSet.Merge(m, src)
+}
+func (m *EventInferenceEvictedFromActiveSet) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventInferenceEvictedFromActiveSet) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventInferenceEvictedFromActiveSet.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventInferenceEvictedFromActiveSet proto.InternalMessageInfo
+
+func (m *EventInferenceEvictedFromActiveSet) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+func (m *EventInferenceEvictedFromActiveSet) GetNonce() int64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+func (m *EventInferenceEvictedFromActiveSet) GetEvictedInferer() string {
+	if m != nil {
+		return m.EvictedInferer
+	}
+	return ""
+}
+
+func (m *EventInferenceEvictedFromActiveSet) GetEvictingInferer() string {
+	if m != nil {
+		return m.EvictingInferer
+	}
+	return ""
+}
+
+// Emitted when an admitted forecaster's forecast is removed from the active
+// set because a higher-scoring forecaster took its slot during the same
+// submission window. Enables block-by-block reconstruction of the active set.
+type EventForecastEvictedFromActiveSet struct {
+	TopicId            uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	Nonce              int64  `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	EvictedForecaster  string `protobuf:"bytes,3,opt,name=evicted_forecaster,json=evictedForecaster,proto3" json:"evicted_forecaster,omitempty"`
+	EvictingForecaster string `protobuf:"bytes,4,opt,name=evicting_forecaster,json=evictingForecaster,proto3" json:"evicting_forecaster,omitempty"`
+}
+
+func (m *EventForecastEvictedFromActiveSet) Reset()         { *m = EventForecastEvictedFromActiveSet{} }
+func (m *EventForecastEvictedFromActiveSet) String() string { return proto.CompactTextString(m) }
+func (*EventForecastEvictedFromActiveSet) ProtoMessage()    {}
+func (*EventForecastEvictedFromActiveSet) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{8}
+}
+func (m *EventForecastEvictedFromActiveSet) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventForecastEvictedFromActiveSet) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventForecastEvictedFromActiveSet.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventForecastEvictedFromActiveSet) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventForecastEvictedFromActiveSet.Merge(m, src)
+}
+func (m *EventForecastEvictedFromActiveSet) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventForecastEvictedFromActiveSet) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventForecastEvictedFromActiveSet.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventForecastEvictedFromActiveSet proto.InternalMessageInfo
+
+func (m *EventForecastEvictedFromActiveSet) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+func (m *EventForecastEvictedFromActiveSet) GetNonce() int64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+func (m *EventForecastEvictedFromActiveSet) GetEvictedForecaster() string {
+	if m != nil {
+		return m.EvictedForecaster
+	}
+	return ""
+}
+
+func (m *EventForecastEvictedFromActiveSet) GetEvictingForecaster() string {
+	if m != nil {
+		return m.EvictingForecaster
+	}
+	return ""
+}
+
 type EventCreateNewTopic struct {
 	Topic *Topic `protobuf:"bytes,1,opt,name=topic,proto3" json:"topic,omitempty"`
 }
@@ -773,7 +1056,7 @@ func (m *EventCreateNewTopic) Reset()         { *m = EventCreateNewTopic{} }
 func (m *EventCreateNewTopic) String() string { return proto.CompactTextString(m) }
 func (*EventCreateNewTopic) ProtoMessage()    {}
 func (*EventCreateNewTopic) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{7}
+	return fileDescriptor_7b47b818a84180ad, []int{9}
 }
 func (m *EventCreateNewTopic) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -818,7 +1101,7 @@ func (m *EventTopicUpdated) Reset()         { *m = EventTopicUpdated{} }
 func (m *EventTopicUpdated) String() string { return proto.CompactTextString(m) }
 func (*EventTopicUpdated) ProtoMessage()    {}
 func (*EventTopicUpdated) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{8}
+	return fileDescriptor_7b47b818a84180ad, []int{10}
 }
 func (m *EventTopicUpdated) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -874,7 +1157,7 @@ func (m *EventAddStake) Reset()         { *m = EventAddStake{} }
 func (m *EventAddStake) String() string { return proto.CompactTextString(m) }
 func (*EventAddStake) ProtoMessage()    {}
 func (*EventAddStake) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{9}
+	return fileDescriptor_7b47b818a84180ad, []int{11}
 }
 func (m *EventAddStake) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -937,7 +1220,7 @@ func (m *EventRemoveStake) Reset()         { *m = EventRemoveStake{} }
 func (m *EventRemoveStake) String() string { return proto.CompactTextString(m) }
 func (*EventRemoveStake) ProtoMessage()    {}
 func (*EventRemoveStake) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{10}
+	return fileDescriptor_7b47b818a84180ad, []int{12}
 }
 func (m *EventRemoveStake) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -999,7 +1282,7 @@ func (m *EventRequestStakeRemoval) Reset()         { *m = EventRequestStakeRemov
 func (m *EventRequestStakeRemoval) String() string { return proto.CompactTextString(m) }
 func (*EventRequestStakeRemoval) ProtoMessage()    {}
 func (*EventRequestStakeRemoval) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{11}
+	return fileDescriptor_7b47b818a84180ad, []int{13}
 }
 func (m *EventRequestStakeRemoval) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1066,7 +1349,7 @@ func (m *EventCancelStakeRemoval) Reset()         { *m = EventCancelStakeRemoval
 func (m *EventCancelStakeRemoval) String() string { return proto.CompactTextString(m) }
 func (*EventCancelStakeRemoval) ProtoMessage()    {}
 func (*EventCancelStakeRemoval) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{12}
+	return fileDescriptor_7b47b818a84180ad, []int{14}
 }
 func (m *EventCancelStakeRemoval) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1130,7 +1413,7 @@ func (m *EventReputerStakeUpdated) Reset()         { *m = EventReputerStakeUpdat
 func (m *EventReputerStakeUpdated) String() string { return proto.CompactTextString(m) }
 func (*EventReputerStakeUpdated) ProtoMessage()    {}
 func (*EventReputerStakeUpdated) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{13}
+	return fileDescriptor_7b47b818a84180ad, []int{15}
 }
 func (m *EventReputerStakeUpdated) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1184,7 +1467,7 @@ func (m *EventRewardDelegateStake) Reset()         { *m = EventRewardDelegateSta
 func (m *EventRewardDelegateStake) String() string { return proto.CompactTextString(m) }
 func (*EventRewardDelegateStake) ProtoMessage()    {}
 func (*EventRewardDelegateStake) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{14}
+	return fileDescriptor_7b47b818a84180ad, []int{16}
 }
 func (m *EventRewardDelegateStake) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1239,13 +1522,16 @@ type EventInsertReputerPayload struct {
 	Nonce   int64             `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	Reputer string            `protobuf:"bytes,3,opt,name=reputer,proto3" json:"reputer,omitempty"`
 	Bundle  *EventValueBundle `protobuf:"bytes,5,opt,name=bundle,proto3" json:"bundle,omitempty"`
+	// Outcome of sortition for this submission. Final membership of the active
+	// set is published at window close by EventActiveReputersSet.
+	AdmissionOutcome PayloadAdmissionOutcome `protobuf:"varint,6,opt,name=admission_outcome,json=admissionOutcome,proto3,enum=emissions.v10.PayloadAdmissionOutcome" json:"admission_outcome,omitempty"`
 }
 
 func (m *EventInsertReputerPayload) Reset()         { *m = EventInsertReputerPayload{} }
 func (m *EventInsertReputerPayload) String() string { return proto.CompactTextString(m) }
 func (*EventInsertReputerPayload) ProtoMessage()    {}
 func (*EventInsertReputerPayload) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{15}
+	return fileDescriptor_7b47b818a84180ad, []int{17}
 }
 func (m *EventInsertReputerPayload) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1302,6 +1588,151 @@ func (m *EventInsertReputerPayload) GetBundle() *EventValueBundle {
 	return nil
 }
 
+func (m *EventInsertReputerPayload) GetAdmissionOutcome() PayloadAdmissionOutcome {
+	if m != nil {
+		return m.AdmissionOutcome
+	}
+	return PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED
+}
+
+// Emitted when an admitted reputer's loss bundle is removed from the active
+// set because a higher-scoring reputer took its slot during the same
+// submission window. Enables block-by-block reconstruction of the active set.
+type EventReputerLossEvictedFromActiveSet struct {
+	TopicId         uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	Nonce           int64  `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	EvictedReputer  string `protobuf:"bytes,3,opt,name=evicted_reputer,json=evictedReputer,proto3" json:"evicted_reputer,omitempty"`
+	EvictingReputer string `protobuf:"bytes,4,opt,name=evicting_reputer,json=evictingReputer,proto3" json:"evicting_reputer,omitempty"`
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) Reset()         { *m = EventReputerLossEvictedFromActiveSet{} }
+func (m *EventReputerLossEvictedFromActiveSet) String() string { return proto.CompactTextString(m) }
+func (*EventReputerLossEvictedFromActiveSet) ProtoMessage()    {}
+func (*EventReputerLossEvictedFromActiveSet) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{18}
+}
+func (m *EventReputerLossEvictedFromActiveSet) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventReputerLossEvictedFromActiveSet) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventReputerLossEvictedFromActiveSet.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventReputerLossEvictedFromActiveSet) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventReputerLossEvictedFromActiveSet.Merge(m, src)
+}
+func (m *EventReputerLossEvictedFromActiveSet) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventReputerLossEvictedFromActiveSet) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventReputerLossEvictedFromActiveSet.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventReputerLossEvictedFromActiveSet proto.InternalMessageInfo
+
+func (m *EventReputerLossEvictedFromActiveSet) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) GetNonce() int64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) GetEvictedReputer() string {
+	if m != nil {
+		return m.EvictedReputer
+	}
+	return ""
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) GetEvictingReputer() string {
+	if m != nil {
+		return m.EvictingReputer
+	}
+	return ""
+}
+
+// Emitted when a reputer's pending submission (the active marker and the
+// stored loss bundle) is retired without a sortition eviction, because the
+// nonce it was stored for was closed, or the nonce was pruned and can no
+// longer be closed. Enables block-by-block reconstruction of pending
+// submissions.
+type EventReputerSubmissionRetired struct {
+	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	// Nonce the retired submission was stored for; 0 when the stored bundle was
+	// missing or unreadable and the marker was retired without one.
+	Nonce   int64  `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	Reputer string `protobuf:"bytes,3,opt,name=reputer,proto3" json:"reputer,omitempty"`
+}
+
+func (m *EventReputerSubmissionRetired) Reset()         { *m = EventReputerSubmissionRetired{} }
+func (m *EventReputerSubmissionRetired) String() string { return proto.CompactTextString(m) }
+func (*EventReputerSubmissionRetired) ProtoMessage()    {}
+func (*EventReputerSubmissionRetired) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{19}
+}
+func (m *EventReputerSubmissionRetired) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventReputerSubmissionRetired) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventReputerSubmissionRetired.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventReputerSubmissionRetired) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventReputerSubmissionRetired.Merge(m, src)
+}
+func (m *EventReputerSubmissionRetired) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventReputerSubmissionRetired) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventReputerSubmissionRetired.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventReputerSubmissionRetired proto.InternalMessageInfo
+
+func (m *EventReputerSubmissionRetired) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+func (m *EventReputerSubmissionRetired) GetNonce() int64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+func (m *EventReputerSubmissionRetired) GetReputer() string {
+	if m != nil {
+		return m.Reputer
+	}
+	return ""
+}
+
 type EventReputerRegistered struct {
 	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
 	Reputer string `protobuf:"bytes,2,opt,name=reputer,proto3" json:"reputer,omitempty"`
@@ -1312,7 +1743,7 @@ func (m *EventReputerRegistered) Reset()         { *m = EventReputerRegistered{}
 func (m *EventReputerRegistered) String() string { return proto.CompactTextString(m) }
 func (*EventReputerRegistered) ProtoMessage()    {}
 func (*EventReputerRegistered) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{16}
+	return fileDescriptor_7b47b818a84180ad, []int{20}
 }
 func (m *EventReputerRegistered) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1372,7 +1803,7 @@ func (m *EventWorkerRegistered) Reset()         { *m = EventWorkerRegistered{} }
 func (m *EventWorkerRegistered) String() string { return proto.CompactTextString(m) }
 func (*EventWorkerRegistered) ProtoMessage()    {}
 func (*EventWorkerRegistered) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{17}
+	return fileDescriptor_7b47b818a84180ad, []int{21}
 }
 func (m *EventWorkerRegistered) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1433,7 +1864,7 @@ func (m *EventNodeOwnerUpdated) Reset()         { *m = EventNodeOwnerUpdated{} }
 func (m *EventNodeOwnerUpdated) String() string { return proto.CompactTextString(m) }
 func (*EventNodeOwnerUpdated) ProtoMessage()    {}
 func (*EventNodeOwnerUpdated) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{18}
+	return fileDescriptor_7b47b818a84180ad, []int{22}
 }
 func (m *EventNodeOwnerUpdated) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1499,7 +1930,7 @@ func (m *EventReputerUnregistered) Reset()         { *m = EventReputerUnregister
 func (m *EventReputerUnregistered) String() string { return proto.CompactTextString(m) }
 func (*EventReputerUnregistered) ProtoMessage()    {}
 func (*EventReputerUnregistered) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{19}
+	return fileDescriptor_7b47b818a84180ad, []int{23}
 }
 func (m *EventReputerUnregistered) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1551,7 +1982,7 @@ func (m *EventWorkerUnregistered) Reset()         { *m = EventWorkerUnregistered
 func (m *EventWorkerUnregistered) String() string { return proto.CompactTextString(m) }
 func (*EventWorkerUnregistered) ProtoMessage()    {}
 func (*EventWorkerUnregistered) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{20}
+	return fileDescriptor_7b47b818a84180ad, []int{24}
 }
 func (m *EventWorkerUnregistered) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1594,17 +2025,23 @@ func (m *EventWorkerUnregistered) GetWorker() string {
 	return ""
 }
 
+// Fee revenue credited to a topic, and the total stored afterwards.
+// FundTopic emits this even when amount is zero, reporting the unchanged total.
+// A zero registration fee, data-sending fee, or create-topic fee emits no
+// event, because nothing was credited.
 type EventFundTopic struct {
-	TopicId uint64                `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
-	Funder  string                `protobuf:"bytes,2,opt,name=funder,proto3" json:"funder,omitempty"`
-	Amount  cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=amount,proto3,customtype=cosmossdk.io/math.Int" json:"amount"`
+	TopicId    uint64                `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	Funder     string                `protobuf:"bytes,2,opt,name=funder,proto3" json:"funder,omitempty"`
+	Amount     cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=amount,proto3,customtype=cosmossdk.io/math.Int" json:"amount"`
+	NewRevenue cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=new_revenue,json=newRevenue,proto3,customtype=cosmossdk.io/math.Int" json:"new_revenue"`
+	Source     TopicFundSource       `protobuf:"varint,5,opt,name=source,proto3,enum=emissions.v10.TopicFundSource" json:"source,omitempty"`
 }
 
 func (m *EventFundTopic) Reset()         { *m = EventFundTopic{} }
 func (m *EventFundTopic) String() string { return proto.CompactTextString(m) }
 func (*EventFundTopic) ProtoMessage()    {}
 func (*EventFundTopic) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{21}
+	return fileDescriptor_7b47b818a84180ad, []int{25}
 }
 func (m *EventFundTopic) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1647,6 +2084,13 @@ func (m *EventFundTopic) GetFunder() string {
 	return ""
 }
 
+func (m *EventFundTopic) GetSource() TopicFundSource {
+	if m != nil {
+		return m.Source
+	}
+	return TopicFundSource_TOPIC_FUND_SOURCE_UNSPECIFIED
+}
+
 type EventParamsSet struct {
 	Params *Params `protobuf:"bytes,1,opt,name=params,proto3" json:"params,omitempty"`
 }
@@ -1655,7 +2099,7 @@ func (m *EventParamsSet) Reset()         { *m = EventParamsSet{} }
 func (m *EventParamsSet) String() string { return proto.CompactTextString(m) }
 func (*EventParamsSet) ProtoMessage()    {}
 func (*EventParamsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{22}
+	return fileDescriptor_7b47b818a84180ad, []int{26}
 }
 func (m *EventParamsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1699,7 +2143,7 @@ func (m *EventWhitelistAdminAdded) Reset()         { *m = EventWhitelistAdminAdd
 func (m *EventWhitelistAdminAdded) String() string { return proto.CompactTextString(m) }
 func (*EventWhitelistAdminAdded) ProtoMessage()    {}
 func (*EventWhitelistAdminAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{23}
+	return fileDescriptor_7b47b818a84180ad, []int{27}
 }
 func (m *EventWhitelistAdminAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1743,7 +2187,7 @@ func (m *EventWhitelistAdminRemoved) Reset()         { *m = EventWhitelistAdminR
 func (m *EventWhitelistAdminRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventWhitelistAdminRemoved) ProtoMessage()    {}
 func (*EventWhitelistAdminRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{24}
+	return fileDescriptor_7b47b818a84180ad, []int{28}
 }
 func (m *EventWhitelistAdminRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1787,7 +2231,7 @@ func (m *EventGlobalWhitelistAdded) Reset()         { *m = EventGlobalWhitelistA
 func (m *EventGlobalWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalWhitelistAdded) ProtoMessage()    {}
 func (*EventGlobalWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{25}
+	return fileDescriptor_7b47b818a84180ad, []int{29}
 }
 func (m *EventGlobalWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1831,7 +2275,7 @@ func (m *EventGlobalWhitelistRemoved) Reset()         { *m = EventGlobalWhitelis
 func (m *EventGlobalWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalWhitelistRemoved) ProtoMessage()    {}
 func (*EventGlobalWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{26}
+	return fileDescriptor_7b47b818a84180ad, []int{30}
 }
 func (m *EventGlobalWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1875,7 +2319,7 @@ func (m *EventGlobalWorkerWhitelistAdded) Reset()         { *m = EventGlobalWork
 func (m *EventGlobalWorkerWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalWorkerWhitelistAdded) ProtoMessage()    {}
 func (*EventGlobalWorkerWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{27}
+	return fileDescriptor_7b47b818a84180ad, []int{31}
 }
 func (m *EventGlobalWorkerWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1919,7 +2363,7 @@ func (m *EventGlobalWorkerWhitelistRemoved) Reset()         { *m = EventGlobalWo
 func (m *EventGlobalWorkerWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalWorkerWhitelistRemoved) ProtoMessage()    {}
 func (*EventGlobalWorkerWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{28}
+	return fileDescriptor_7b47b818a84180ad, []int{32}
 }
 func (m *EventGlobalWorkerWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1963,7 +2407,7 @@ func (m *EventGlobalReputerWhitelistAdded) Reset()         { *m = EventGlobalRep
 func (m *EventGlobalReputerWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalReputerWhitelistAdded) ProtoMessage()    {}
 func (*EventGlobalReputerWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{29}
+	return fileDescriptor_7b47b818a84180ad, []int{33}
 }
 func (m *EventGlobalReputerWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2007,7 +2451,7 @@ func (m *EventGlobalReputerWhitelistRemoved) Reset()         { *m = EventGlobalR
 func (m *EventGlobalReputerWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalReputerWhitelistRemoved) ProtoMessage()    {}
 func (*EventGlobalReputerWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{30}
+	return fileDescriptor_7b47b818a84180ad, []int{34}
 }
 func (m *EventGlobalReputerWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2051,7 +2495,7 @@ func (m *EventGlobalAdminWhitelistAdded) Reset()         { *m = EventGlobalAdmin
 func (m *EventGlobalAdminWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalAdminWhitelistAdded) ProtoMessage()    {}
 func (*EventGlobalAdminWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{31}
+	return fileDescriptor_7b47b818a84180ad, []int{35}
 }
 func (m *EventGlobalAdminWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2095,7 +2539,7 @@ func (m *EventGlobalAdminWhitelistRemoved) Reset()         { *m = EventGlobalAdm
 func (m *EventGlobalAdminWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventGlobalAdminWhitelistRemoved) ProtoMessage()    {}
 func (*EventGlobalAdminWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{32}
+	return fileDescriptor_7b47b818a84180ad, []int{36}
 }
 func (m *EventGlobalAdminWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2139,7 +2583,7 @@ func (m *EventTopicWorkerWhitelistEnabled) Reset()         { *m = EventTopicWork
 func (m *EventTopicWorkerWhitelistEnabled) String() string { return proto.CompactTextString(m) }
 func (*EventTopicWorkerWhitelistEnabled) ProtoMessage()    {}
 func (*EventTopicWorkerWhitelistEnabled) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{33}
+	return fileDescriptor_7b47b818a84180ad, []int{37}
 }
 func (m *EventTopicWorkerWhitelistEnabled) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2183,7 +2627,7 @@ func (m *EventTopicWorkerWhitelistDisabled) Reset()         { *m = EventTopicWor
 func (m *EventTopicWorkerWhitelistDisabled) String() string { return proto.CompactTextString(m) }
 func (*EventTopicWorkerWhitelistDisabled) ProtoMessage()    {}
 func (*EventTopicWorkerWhitelistDisabled) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{34}
+	return fileDescriptor_7b47b818a84180ad, []int{38}
 }
 func (m *EventTopicWorkerWhitelistDisabled) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2227,7 +2671,7 @@ func (m *EventTopicReputerWhitelistEnabled) Reset()         { *m = EventTopicRep
 func (m *EventTopicReputerWhitelistEnabled) String() string { return proto.CompactTextString(m) }
 func (*EventTopicReputerWhitelistEnabled) ProtoMessage()    {}
 func (*EventTopicReputerWhitelistEnabled) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{35}
+	return fileDescriptor_7b47b818a84180ad, []int{39}
 }
 func (m *EventTopicReputerWhitelistEnabled) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2271,7 +2715,7 @@ func (m *EventTopicReputerWhitelistDisabled) Reset()         { *m = EventTopicRe
 func (m *EventTopicReputerWhitelistDisabled) String() string { return proto.CompactTextString(m) }
 func (*EventTopicReputerWhitelistDisabled) ProtoMessage()    {}
 func (*EventTopicReputerWhitelistDisabled) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{36}
+	return fileDescriptor_7b47b818a84180ad, []int{40}
 }
 func (m *EventTopicReputerWhitelistDisabled) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2315,7 +2759,7 @@ func (m *EventTopicCreatorWhitelistAdded) Reset()         { *m = EventTopicCreat
 func (m *EventTopicCreatorWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventTopicCreatorWhitelistAdded) ProtoMessage()    {}
 func (*EventTopicCreatorWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{37}
+	return fileDescriptor_7b47b818a84180ad, []int{41}
 }
 func (m *EventTopicCreatorWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2359,7 +2803,7 @@ func (m *EventTopicCreatorWhitelistRemoved) Reset()         { *m = EventTopicCre
 func (m *EventTopicCreatorWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventTopicCreatorWhitelistRemoved) ProtoMessage()    {}
 func (*EventTopicCreatorWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{38}
+	return fileDescriptor_7b47b818a84180ad, []int{42}
 }
 func (m *EventTopicCreatorWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2404,7 +2848,7 @@ func (m *EventTopicWorkerWhitelistAdded) Reset()         { *m = EventTopicWorker
 func (m *EventTopicWorkerWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventTopicWorkerWhitelistAdded) ProtoMessage()    {}
 func (*EventTopicWorkerWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{39}
+	return fileDescriptor_7b47b818a84180ad, []int{43}
 }
 func (m *EventTopicWorkerWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2456,7 +2900,7 @@ func (m *EventTopicWorkerWhitelistRemoved) Reset()         { *m = EventTopicWork
 func (m *EventTopicWorkerWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventTopicWorkerWhitelistRemoved) ProtoMessage()    {}
 func (*EventTopicWorkerWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{40}
+	return fileDescriptor_7b47b818a84180ad, []int{44}
 }
 func (m *EventTopicWorkerWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2508,7 +2952,7 @@ func (m *EventTopicReputerWhitelistAdded) Reset()         { *m = EventTopicReput
 func (m *EventTopicReputerWhitelistAdded) String() string { return proto.CompactTextString(m) }
 func (*EventTopicReputerWhitelistAdded) ProtoMessage()    {}
 func (*EventTopicReputerWhitelistAdded) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{41}
+	return fileDescriptor_7b47b818a84180ad, []int{45}
 }
 func (m *EventTopicReputerWhitelistAdded) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2560,7 +3004,7 @@ func (m *EventTopicReputerWhitelistRemoved) Reset()         { *m = EventTopicRep
 func (m *EventTopicReputerWhitelistRemoved) String() string { return proto.CompactTextString(m) }
 func (*EventTopicReputerWhitelistRemoved) ProtoMessage()    {}
 func (*EventTopicReputerWhitelistRemoved) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{42}
+	return fileDescriptor_7b47b818a84180ad, []int{46}
 }
 func (m *EventTopicReputerWhitelistRemoved) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2603,6 +3047,286 @@ func (m *EventTopicReputerWhitelistRemoved) GetAddress() string {
 	return ""
 }
 
+type EventGlobalForecasterWhitelistAdded struct {
+	Address string `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+}
+
+func (m *EventGlobalForecasterWhitelistAdded) Reset()         { *m = EventGlobalForecasterWhitelistAdded{} }
+func (m *EventGlobalForecasterWhitelistAdded) String() string { return proto.CompactTextString(m) }
+func (*EventGlobalForecasterWhitelistAdded) ProtoMessage()    {}
+func (*EventGlobalForecasterWhitelistAdded) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{47}
+}
+func (m *EventGlobalForecasterWhitelistAdded) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventGlobalForecasterWhitelistAdded) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventGlobalForecasterWhitelistAdded.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventGlobalForecasterWhitelistAdded) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventGlobalForecasterWhitelistAdded.Merge(m, src)
+}
+func (m *EventGlobalForecasterWhitelistAdded) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventGlobalForecasterWhitelistAdded) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventGlobalForecasterWhitelistAdded.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventGlobalForecasterWhitelistAdded proto.InternalMessageInfo
+
+func (m *EventGlobalForecasterWhitelistAdded) GetAddress() string {
+	if m != nil {
+		return m.Address
+	}
+	return ""
+}
+
+type EventGlobalForecasterWhitelistRemoved struct {
+	Address string `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+}
+
+func (m *EventGlobalForecasterWhitelistRemoved) Reset()         { *m = EventGlobalForecasterWhitelistRemoved{} }
+func (m *EventGlobalForecasterWhitelistRemoved) String() string { return proto.CompactTextString(m) }
+func (*EventGlobalForecasterWhitelistRemoved) ProtoMessage()    {}
+func (*EventGlobalForecasterWhitelistRemoved) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{48}
+}
+func (m *EventGlobalForecasterWhitelistRemoved) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventGlobalForecasterWhitelistRemoved) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventGlobalForecasterWhitelistRemoved.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventGlobalForecasterWhitelistRemoved) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventGlobalForecasterWhitelistRemoved.Merge(m, src)
+}
+func (m *EventGlobalForecasterWhitelistRemoved) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventGlobalForecasterWhitelistRemoved) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventGlobalForecasterWhitelistRemoved.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventGlobalForecasterWhitelistRemoved proto.InternalMessageInfo
+
+func (m *EventGlobalForecasterWhitelistRemoved) GetAddress() string {
+	if m != nil {
+		return m.Address
+	}
+	return ""
+}
+
+type EventTopicForecasterWhitelistEnabled struct {
+	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+}
+
+func (m *EventTopicForecasterWhitelistEnabled) Reset()         { *m = EventTopicForecasterWhitelistEnabled{} }
+func (m *EventTopicForecasterWhitelistEnabled) String() string { return proto.CompactTextString(m) }
+func (*EventTopicForecasterWhitelistEnabled) ProtoMessage()    {}
+func (*EventTopicForecasterWhitelistEnabled) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{49}
+}
+func (m *EventTopicForecasterWhitelistEnabled) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventTopicForecasterWhitelistEnabled) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventTopicForecasterWhitelistEnabled.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventTopicForecasterWhitelistEnabled) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventTopicForecasterWhitelistEnabled.Merge(m, src)
+}
+func (m *EventTopicForecasterWhitelistEnabled) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventTopicForecasterWhitelistEnabled) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventTopicForecasterWhitelistEnabled.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventTopicForecasterWhitelistEnabled proto.InternalMessageInfo
+
+func (m *EventTopicForecasterWhitelistEnabled) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+type EventTopicForecasterWhitelistDisabled struct {
+	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+}
+
+func (m *EventTopicForecasterWhitelistDisabled) Reset()         { *m = EventTopicForecasterWhitelistDisabled{} }
+func (m *EventTopicForecasterWhitelistDisabled) String() string { return proto.CompactTextString(m) }
+func (*EventTopicForecasterWhitelistDisabled) ProtoMessage()    {}
+func (*EventTopicForecasterWhitelistDisabled) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{50}
+}
+func (m *EventTopicForecasterWhitelistDisabled) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventTopicForecasterWhitelistDisabled) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventTopicForecasterWhitelistDisabled.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventTopicForecasterWhitelistDisabled) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventTopicForecasterWhitelistDisabled.Merge(m, src)
+}
+func (m *EventTopicForecasterWhitelistDisabled) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventTopicForecasterWhitelistDisabled) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventTopicForecasterWhitelistDisabled.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventTopicForecasterWhitelistDisabled proto.InternalMessageInfo
+
+func (m *EventTopicForecasterWhitelistDisabled) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+type EventTopicForecasterWhitelistAdded struct {
+	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+}
+
+func (m *EventTopicForecasterWhitelistAdded) Reset()         { *m = EventTopicForecasterWhitelistAdded{} }
+func (m *EventTopicForecasterWhitelistAdded) String() string { return proto.CompactTextString(m) }
+func (*EventTopicForecasterWhitelistAdded) ProtoMessage()    {}
+func (*EventTopicForecasterWhitelistAdded) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{51}
+}
+func (m *EventTopicForecasterWhitelistAdded) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventTopicForecasterWhitelistAdded) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventTopicForecasterWhitelistAdded.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventTopicForecasterWhitelistAdded) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventTopicForecasterWhitelistAdded.Merge(m, src)
+}
+func (m *EventTopicForecasterWhitelistAdded) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventTopicForecasterWhitelistAdded) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventTopicForecasterWhitelistAdded.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventTopicForecasterWhitelistAdded proto.InternalMessageInfo
+
+func (m *EventTopicForecasterWhitelistAdded) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+func (m *EventTopicForecasterWhitelistAdded) GetAddress() string {
+	if m != nil {
+		return m.Address
+	}
+	return ""
+}
+
+type EventTopicForecasterWhitelistRemoved struct {
+	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+}
+
+func (m *EventTopicForecasterWhitelistRemoved) Reset()         { *m = EventTopicForecasterWhitelistRemoved{} }
+func (m *EventTopicForecasterWhitelistRemoved) String() string { return proto.CompactTextString(m) }
+func (*EventTopicForecasterWhitelistRemoved) ProtoMessage()    {}
+func (*EventTopicForecasterWhitelistRemoved) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{52}
+}
+func (m *EventTopicForecasterWhitelistRemoved) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventTopicForecasterWhitelistRemoved) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventTopicForecasterWhitelistRemoved.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventTopicForecasterWhitelistRemoved) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventTopicForecasterWhitelistRemoved.Merge(m, src)
+}
+func (m *EventTopicForecasterWhitelistRemoved) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventTopicForecasterWhitelistRemoved) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventTopicForecasterWhitelistRemoved.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventTopicForecasterWhitelistRemoved proto.InternalMessageInfo
+
+func (m *EventTopicForecasterWhitelistRemoved) GetTopicId() uint64 {
+	if m != nil {
+		return m.TopicId
+	}
+	return 0
+}
+
+func (m *EventTopicForecasterWhitelistRemoved) GetAddress() string {
+	if m != nil {
+		return m.Address
+	}
+	return ""
+}
+
 type EventForecastTaskScoreSet struct {
 	TopicId uint64                                          `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
 	Score   github_com_allora_network_allora_chain_math.Dec `protobuf:"bytes,2,opt,name=score,proto3,customtype=github.com/allora-network/allora-chain/math.Dec" json:"score"`
@@ -2617,7 +3341,7 @@ func (m *EventForecastTaskScoreSet) Reset()         { *m = EventForecastTaskScor
 func (m *EventForecastTaskScoreSet) String() string { return proto.CompactTextString(m) }
 func (*EventForecastTaskScoreSet) ProtoMessage()    {}
 func (*EventForecastTaskScoreSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{43}
+	return fileDescriptor_7b47b818a84180ad, []int{53}
 }
 func (m *EventForecastTaskScoreSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2680,7 +3404,7 @@ func (m *EventWorkerLastCommitSet) Reset()         { *m = EventWorkerLastCommitS
 func (m *EventWorkerLastCommitSet) String() string { return proto.CompactTextString(m) }
 func (*EventWorkerLastCommitSet) ProtoMessage()    {}
 func (*EventWorkerLastCommitSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{44}
+	return fileDescriptor_7b47b818a84180ad, []int{54}
 }
 func (m *EventWorkerLastCommitSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2743,7 +3467,7 @@ func (m *EventReputerLastCommitSet) Reset()         { *m = EventReputerLastCommi
 func (m *EventReputerLastCommitSet) String() string { return proto.CompactTextString(m) }
 func (*EventReputerLastCommitSet) ProtoMessage()    {}
 func (*EventReputerLastCommitSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{45}
+	return fileDescriptor_7b47b818a84180ad, []int{55}
 }
 func (m *EventReputerLastCommitSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2803,7 +3527,7 @@ func (m *EventTopicRewardsSet) Reset()         { *m = EventTopicRewardsSet{} }
 func (m *EventTopicRewardsSet) String() string { return proto.CompactTextString(m) }
 func (*EventTopicRewardsSet) ProtoMessage()    {}
 func (*EventTopicRewardsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{46}
+	return fileDescriptor_7b47b818a84180ad, []int{56}
 }
 func (m *EventTopicRewardsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2852,7 +3576,7 @@ func (m *EventEMAScoresSet) Reset()         { *m = EventEMAScoresSet{} }
 func (m *EventEMAScoresSet) String() string { return proto.CompactTextString(m) }
 func (*EventEMAScoresSet) ProtoMessage()    {}
 func (*EventEMAScoresSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{47}
+	return fileDescriptor_7b47b818a84180ad, []int{57}
 }
 func (m *EventEMAScoresSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2932,7 +3656,7 @@ func (m *EventListeningCoefficientsSet) Reset()         { *m = EventListeningCoe
 func (m *EventListeningCoefficientsSet) String() string { return proto.CompactTextString(m) }
 func (*EventListeningCoefficientsSet) ProtoMessage()    {}
 func (*EventListeningCoefficientsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{48}
+	return fileDescriptor_7b47b818a84180ad, []int{58}
 }
 func (m *EventListeningCoefficientsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3012,7 +3736,7 @@ func (m *EventInfererNetworkRegretSet) Reset()         { *m = EventInfererNetwor
 func (m *EventInfererNetworkRegretSet) String() string { return proto.CompactTextString(m) }
 func (*EventInfererNetworkRegretSet) ProtoMessage()    {}
 func (*EventInfererNetworkRegretSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{49}
+	return fileDescriptor_7b47b818a84180ad, []int{59}
 }
 func (m *EventInfererNetworkRegretSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3085,7 +3809,7 @@ func (m *EventForecasterNetworkRegretSet) Reset()         { *m = EventForecaster
 func (m *EventForecasterNetworkRegretSet) String() string { return proto.CompactTextString(m) }
 func (*EventForecasterNetworkRegretSet) ProtoMessage()    {}
 func (*EventForecasterNetworkRegretSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{50}
+	return fileDescriptor_7b47b818a84180ad, []int{60}
 }
 func (m *EventForecasterNetworkRegretSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3158,7 +3882,7 @@ func (m *EventNaiveInfererNetworkRegretSet) Reset()         { *m = EventNaiveInf
 func (m *EventNaiveInfererNetworkRegretSet) String() string { return proto.CompactTextString(m) }
 func (*EventNaiveInfererNetworkRegretSet) ProtoMessage()    {}
 func (*EventNaiveInfererNetworkRegretSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{51}
+	return fileDescriptor_7b47b818a84180ad, []int{61}
 }
 func (m *EventNaiveInfererNetworkRegretSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3230,7 +3954,7 @@ func (m *EventTopicInitialRegretSet) Reset()         { *m = EventTopicInitialReg
 func (m *EventTopicInitialRegretSet) String() string { return proto.CompactTextString(m) }
 func (*EventTopicInitialRegretSet) ProtoMessage()    {}
 func (*EventTopicInitialRegretSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{52}
+	return fileDescriptor_7b47b818a84180ad, []int{62}
 }
 func (m *EventTopicInitialRegretSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3296,7 +4020,7 @@ func (m *EventTopicInitialEmaScoreSet) Reset()         { *m = EventTopicInitialE
 func (m *EventTopicInitialEmaScoreSet) String() string { return proto.CompactTextString(m) }
 func (*EventTopicInitialEmaScoreSet) ProtoMessage()    {}
 func (*EventTopicInitialEmaScoreSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{53}
+	return fileDescriptor_7b47b818a84180ad, []int{63}
 }
 func (m *EventTopicInitialEmaScoreSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3368,7 +4092,7 @@ func (m *EventRegretStdNormSet) Reset()         { *m = EventRegretStdNormSet{} }
 func (m *EventRegretStdNormSet) String() string { return proto.CompactTextString(m) }
 func (*EventRegretStdNormSet) ProtoMessage()    {}
 func (*EventRegretStdNormSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{54}
+	return fileDescriptor_7b47b818a84180ad, []int{64}
 }
 func (m *EventRegretStdNormSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3434,7 +4158,7 @@ func (m *EventInfererWeightsSet) Reset()         { *m = EventInfererWeightsSet{}
 func (m *EventInfererWeightsSet) String() string { return proto.CompactTextString(m) }
 func (*EventInfererWeightsSet) ProtoMessage()    {}
 func (*EventInfererWeightsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{55}
+	return fileDescriptor_7b47b818a84180ad, []int{65}
 }
 func (m *EventInfererWeightsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3507,7 +4231,7 @@ func (m *EventForecasterWeightsSet) Reset()         { *m = EventForecasterWeight
 func (m *EventForecasterWeightsSet) String() string { return proto.CompactTextString(m) }
 func (*EventForecasterWeightsSet) ProtoMessage()    {}
 func (*EventForecasterWeightsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{56}
+	return fileDescriptor_7b47b818a84180ad, []int{66}
 }
 func (m *EventForecasterWeightsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3580,7 +4304,7 @@ func (m *EventPreviousPercentageRewardToStakedReputersSet) String() string {
 }
 func (*EventPreviousPercentageRewardToStakedReputersSet) ProtoMessage() {}
 func (*EventPreviousPercentageRewardToStakedReputersSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{57}
+	return fileDescriptor_7b47b818a84180ad, []int{67}
 }
 func (m *EventPreviousPercentageRewardToStakedReputersSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3626,7 +4350,7 @@ func (m *EventPruneRecords) Reset()         { *m = EventPruneRecords{} }
 func (m *EventPruneRecords) String() string { return proto.CompactTextString(m) }
 func (*EventPruneRecords) ProtoMessage()    {}
 func (*EventPruneRecords) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{58}
+	return fileDescriptor_7b47b818a84180ad, []int{68}
 }
 func (m *EventPruneRecords) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3681,7 +4405,7 @@ func (m *EventDelegateRewardShareUpdated) Reset()         { *m = EventDelegateRe
 func (m *EventDelegateRewardShareUpdated) String() string { return proto.CompactTextString(m) }
 func (*EventDelegateRewardShareUpdated) ProtoMessage()    {}
 func (*EventDelegateRewardShareUpdated) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{59}
+	return fileDescriptor_7b47b818a84180ad, []int{69}
 }
 func (m *EventDelegateRewardShareUpdated) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3743,7 +4467,7 @@ func (m *EventDelegateRewardDistributed) Reset()         { *m = EventDelegateRew
 func (m *EventDelegateRewardDistributed) String() string { return proto.CompactTextString(m) }
 func (*EventDelegateRewardDistributed) ProtoMessage()    {}
 func (*EventDelegateRewardDistributed) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{60}
+	return fileDescriptor_7b47b818a84180ad, []int{70}
 }
 func (m *EventDelegateRewardDistributed) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3807,7 +4531,7 @@ func (m *EventActiveReputersSet) Reset()         { *m = EventActiveReputersSet{}
 func (m *EventActiveReputersSet) String() string { return proto.CompactTextString(m) }
 func (*EventActiveReputersSet) ProtoMessage()    {}
 func (*EventActiveReputersSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{61}
+	return fileDescriptor_7b47b818a84180ad, []int{71}
 }
 func (m *EventActiveReputersSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3879,7 +4603,7 @@ func (m *EventActiveInferersSet) Reset()         { *m = EventActiveInferersSet{}
 func (m *EventActiveInferersSet) String() string { return proto.CompactTextString(m) }
 func (*EventActiveInferersSet) ProtoMessage()    {}
 func (*EventActiveInferersSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{62}
+	return fileDescriptor_7b47b818a84180ad, []int{72}
 }
 func (m *EventActiveInferersSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3955,7 +4679,7 @@ func (m *EventActiveForecastersSet) Reset()         { *m = EventActiveForecaster
 func (m *EventActiveForecastersSet) String() string { return proto.CompactTextString(m) }
 func (*EventActiveForecastersSet) ProtoMessage()    {}
 func (*EventActiveForecastersSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{63}
+	return fileDescriptor_7b47b818a84180ad, []int{73}
 }
 func (m *EventActiveForecastersSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4044,7 +4768,7 @@ func (m *EventTopicStatusChanged) Reset()         { *m = EventTopicStatusChanged
 func (m *EventTopicStatusChanged) String() string { return proto.CompactTextString(m) }
 func (*EventTopicStatusChanged) ProtoMessage()    {}
 func (*EventTopicStatusChanged) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{64}
+	return fileDescriptor_7b47b818a84180ad, []int{74}
 }
 func (m *EventTopicStatusChanged) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4098,9 +4822,13 @@ type EventNetworkInferenceInfererWeightsSet struct {
 	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
 	// The epoch nonce, kept under this name for compatibility; read
 	// nonce instead.
-	NonceBlockHeight int64                                             `protobuf:"varint,2,opt,name=nonce_block_height,json=nonceBlockHeight,proto3" json:"nonce_block_height,omitempty"` // Deprecated: Do not use.
-	Addresses        []string                                          `protobuf:"bytes,3,rep,name=addresses,proto3" json:"addresses,omitempty"`
-	Weights          []github_com_allora_network_allora_chain_math.Dec `protobuf:"bytes,4,rep,name=weights,proto3,customtype=github.com/allora-network/allora-chain/math.Dec" json:"weights"`
+	NonceBlockHeight int64 `protobuf:"varint,2,opt,name=nonce_block_height,json=nonceBlockHeight,proto3" json:"nonce_block_height,omitempty"` // Deprecated: Do not use.
+	// The inferers that contributed to the combined inference.
+	Addresses []string `protobuf:"bytes,3,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// The weights the combined inference was computed with. On a topic's first
+	// multi-inferer epoch (every inferer is new) this is 1 per inferer; otherwise
+	// it is the regret-informed weight of each inferer.
+	Weights []github_com_allora_network_allora_chain_math.Dec `protobuf:"bytes,4,rep,name=weights,proto3,customtype=github.com/allora-network/allora-chain/math.Dec" json:"weights"`
 	// The epoch nonce the values belong to.
 	Nonce int64 `protobuf:"varint,5,opt,name=nonce,proto3" json:"nonce,omitempty"`
 }
@@ -4111,7 +4839,7 @@ func (m *EventNetworkInferenceInfererWeightsSet) Reset() {
 func (m *EventNetworkInferenceInfererWeightsSet) String() string { return proto.CompactTextString(m) }
 func (*EventNetworkInferenceInfererWeightsSet) ProtoMessage()    {}
 func (*EventNetworkInferenceInfererWeightsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{65}
+	return fileDescriptor_7b47b818a84180ad, []int{75}
 }
 func (m *EventNetworkInferenceInfererWeightsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4173,9 +4901,14 @@ type EventNetworkInferenceForecasterWeightsSet struct {
 	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
 	// The epoch nonce, kept under this name for compatibility; read
 	// nonce instead.
-	NonceBlockHeight int64                                             `protobuf:"varint,2,opt,name=nonce_block_height,json=nonceBlockHeight,proto3" json:"nonce_block_height,omitempty"` // Deprecated: Do not use.
-	Addresses        []string                                          `protobuf:"bytes,3,rep,name=addresses,proto3" json:"addresses,omitempty"`
-	Weights          []github_com_allora_network_allora_chain_math.Dec `protobuf:"bytes,4,rep,name=weights,proto3,customtype=github.com/allora-network/allora-chain/math.Dec" json:"weights"`
+	NonceBlockHeight int64 `protobuf:"varint,2,opt,name=nonce_block_height,json=nonceBlockHeight,proto3" json:"nonce_block_height,omitempty"` // Deprecated: Do not use.
+	// The forecasters whose forecast-implied inferences contributed to the
+	// combined inference.
+	Addresses []string `protobuf:"bytes,3,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// The regret-informed weight of each forecaster in the combined inference.
+	// The event is not emitted on a topic's first multi-inferer epoch (every
+	// inferer is new), because forecasters contribute nothing to it.
+	Weights []github_com_allora_network_allora_chain_math.Dec `protobuf:"bytes,4,rep,name=weights,proto3,customtype=github.com/allora-network/allora-chain/math.Dec" json:"weights"`
 	// The epoch nonce the values belong to.
 	Nonce int64 `protobuf:"varint,5,opt,name=nonce,proto3" json:"nonce,omitempty"`
 }
@@ -4188,7 +4921,7 @@ func (m *EventNetworkInferenceForecasterWeightsSet) String() string {
 }
 func (*EventNetworkInferenceForecasterWeightsSet) ProtoMessage() {}
 func (*EventNetworkInferenceForecasterWeightsSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{66}
+	return fileDescriptor_7b47b818a84180ad, []int{76}
 }
 func (m *EventNetworkInferenceForecasterWeightsSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4265,7 +4998,7 @@ func (m *EventNetworkInferenceInfererRegretsUsedSet) String() string {
 }
 func (*EventNetworkInferenceInfererRegretsUsedSet) ProtoMessage() {}
 func (*EventNetworkInferenceInfererRegretsUsedSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{67}
+	return fileDescriptor_7b47b818a84180ad, []int{77}
 }
 func (m *EventNetworkInferenceInfererRegretsUsedSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4342,7 +5075,7 @@ func (m *EventNetworkInferenceForecasterRegretsUsedSet) String() string {
 }
 func (*EventNetworkInferenceForecasterRegretsUsedSet) ProtoMessage() {}
 func (*EventNetworkInferenceForecasterRegretsUsedSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{68}
+	return fileDescriptor_7b47b818a84180ad, []int{78}
 }
 func (m *EventNetworkInferenceForecasterRegretsUsedSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4411,7 +5144,7 @@ func (m *EventTopicWeightUpdated) Reset()         { *m = EventTopicWeightUpdated
 func (m *EventTopicWeightUpdated) String() string { return proto.CompactTextString(m) }
 func (*EventTopicWeightUpdated) ProtoMessage()    {}
 func (*EventTopicWeightUpdated) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{69}
+	return fileDescriptor_7b47b818a84180ad, []int{79}
 }
 func (m *EventTopicWeightUpdated) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4462,7 +5195,7 @@ func (m *EventTopicWeightUpdatedAfterStakeChange) Reset() {
 func (m *EventTopicWeightUpdatedAfterStakeChange) String() string { return proto.CompactTextString(m) }
 func (*EventTopicWeightUpdatedAfterStakeChange) ProtoMessage()    {}
 func (*EventTopicWeightUpdatedAfterStakeChange) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{70}
+	return fileDescriptor_7b47b818a84180ad, []int{80}
 }
 func (m *EventTopicWeightUpdatedAfterStakeChange) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4509,7 +5242,7 @@ func (m *EventTopicFeeRevenueDripped) Reset()         { *m = EventTopicFeeRevenu
 func (m *EventTopicFeeRevenueDripped) String() string { return proto.CompactTextString(m) }
 func (*EventTopicFeeRevenueDripped) ProtoMessage()    {}
 func (*EventTopicFeeRevenueDripped) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{71}
+	return fileDescriptor_7b47b818a84180ad, []int{81}
 }
 func (m *EventTopicFeeRevenueDripped) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4559,7 +5292,7 @@ func (m *EventWorkerSubmissionWindowOpened) Reset()         { *m = EventWorkerSu
 func (m *EventWorkerSubmissionWindowOpened) String() string { return proto.CompactTextString(m) }
 func (*EventWorkerSubmissionWindowOpened) ProtoMessage()    {}
 func (*EventWorkerSubmissionWindowOpened) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{72}
+	return fileDescriptor_7b47b818a84180ad, []int{82}
 }
 func (m *EventWorkerSubmissionWindowOpened) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4630,7 +5363,7 @@ func (m *EventWorkerSubmissionWindowClosed) Reset()         { *m = EventWorkerSu
 func (m *EventWorkerSubmissionWindowClosed) String() string { return proto.CompactTextString(m) }
 func (*EventWorkerSubmissionWindowClosed) ProtoMessage()    {}
 func (*EventWorkerSubmissionWindowClosed) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{73}
+	return fileDescriptor_7b47b818a84180ad, []int{83}
 }
 func (m *EventWorkerSubmissionWindowClosed) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4695,7 +5428,7 @@ func (m *EventReputerSubmissionWindowOpened) Reset()         { *m = EventReputer
 func (m *EventReputerSubmissionWindowOpened) String() string { return proto.CompactTextString(m) }
 func (*EventReputerSubmissionWindowOpened) ProtoMessage()    {}
 func (*EventReputerSubmissionWindowOpened) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{74}
+	return fileDescriptor_7b47b818a84180ad, []int{84}
 }
 func (m *EventReputerSubmissionWindowOpened) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4766,7 +5499,7 @@ func (m *EventReputerSubmissionWindowClosed) Reset()         { *m = EventReputer
 func (m *EventReputerSubmissionWindowClosed) String() string { return proto.CompactTextString(m) }
 func (*EventReputerSubmissionWindowClosed) ProtoMessage()    {}
 func (*EventReputerSubmissionWindowClosed) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{75}
+	return fileDescriptor_7b47b818a84180ad, []int{85}
 }
 func (m *EventReputerSubmissionWindowClosed) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4834,7 +5567,7 @@ func (m *EventRewardPayoutFailed) Reset()         { *m = EventRewardPayoutFailed
 func (m *EventRewardPayoutFailed) String() string { return proto.CompactTextString(m) }
 func (*EventRewardPayoutFailed) ProtoMessage()    {}
 func (*EventRewardPayoutFailed) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{76}
+	return fileDescriptor_7b47b818a84180ad, []int{86}
 }
 func (m *EventRewardPayoutFailed) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4898,32 +5631,34 @@ func (m *EventRewardPayoutFailed) GetReason() RewardPayoutFailureReason {
 	return RewardPayoutFailureReason_REWARD_PAYOUT_FAILURE_REASON_UNSPECIFIED
 }
 
-// Emitted when a topic's reward goes back to the ecosystem account because
-// the topic had no reward nonce to settle the reward against.
-type EventTopicRewardForfeitedNoRewardNonce struct {
+// Emitted when a topic's reward goes back to the ecosystem account instead of
+// being paid to the topic's actors. `reason` says why.
+type EventTopicRewardForfeited struct {
 	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
 	// The topic's EpochLastEnded. For a topic rewarded in this block, this is
 	// the height of the block the event is emitted in.
-	Epoch int64 `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Epoch  int64                    `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Reason TopicRewardForfeitReason `protobuf:"varint,3,opt,name=reason,proto3,enum=emissions.v10.TopicRewardForfeitReason" json:"reason,omitempty"`
+	// The reward nonce whose settlement failed. Set only when the reason is
+	// TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED; zero otherwise.
+	RewardNonce int64 `protobuf:"varint,4,opt,name=reward_nonce,json=rewardNonce,proto3" json:"reward_nonce,omitempty"`
 	// The coins moved to the ecosystem account, zero when the reward was under
 	// one unit and nothing moved.
-	Amount cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=amount,proto3,customtype=cosmossdk.io/math.Int" json:"amount"`
+	Amount cosmossdk_io_math.Int `protobuf:"bytes,5,opt,name=amount,proto3,customtype=cosmossdk.io/math.Int" json:"amount"`
 }
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) Reset() {
-	*m = EventTopicRewardForfeitedNoRewardNonce{}
+func (m *EventTopicRewardForfeited) Reset()         { *m = EventTopicRewardForfeited{} }
+func (m *EventTopicRewardForfeited) String() string { return proto.CompactTextString(m) }
+func (*EventTopicRewardForfeited) ProtoMessage()    {}
+func (*EventTopicRewardForfeited) Descriptor() ([]byte, []int) {
+	return fileDescriptor_7b47b818a84180ad, []int{87}
 }
-func (m *EventTopicRewardForfeitedNoRewardNonce) String() string { return proto.CompactTextString(m) }
-func (*EventTopicRewardForfeitedNoRewardNonce) ProtoMessage()    {}
-func (*EventTopicRewardForfeitedNoRewardNonce) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{77}
-}
-func (m *EventTopicRewardForfeitedNoRewardNonce) XXX_Unmarshal(b []byte) error {
+func (m *EventTopicRewardForfeited) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *EventTopicRewardForfeitedNoRewardNonce) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *EventTopicRewardForfeited) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_EventTopicRewardForfeitedNoRewardNonce.Marshal(b, m, deterministic)
+		return xxx_messageInfo_EventTopicRewardForfeited.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -4933,98 +5668,40 @@ func (m *EventTopicRewardForfeitedNoRewardNonce) XXX_Marshal(b []byte, determini
 		return b[:n], nil
 	}
 }
-func (m *EventTopicRewardForfeitedNoRewardNonce) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_EventTopicRewardForfeitedNoRewardNonce.Merge(m, src)
+func (m *EventTopicRewardForfeited) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventTopicRewardForfeited.Merge(m, src)
 }
-func (m *EventTopicRewardForfeitedNoRewardNonce) XXX_Size() int {
+func (m *EventTopicRewardForfeited) XXX_Size() int {
 	return m.Size()
 }
-func (m *EventTopicRewardForfeitedNoRewardNonce) XXX_DiscardUnknown() {
-	xxx_messageInfo_EventTopicRewardForfeitedNoRewardNonce.DiscardUnknown(m)
+func (m *EventTopicRewardForfeited) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventTopicRewardForfeited.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_EventTopicRewardForfeitedNoRewardNonce proto.InternalMessageInfo
+var xxx_messageInfo_EventTopicRewardForfeited proto.InternalMessageInfo
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) GetTopicId() uint64 {
+func (m *EventTopicRewardForfeited) GetTopicId() uint64 {
 	if m != nil {
 		return m.TopicId
 	}
 	return 0
 }
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) GetEpoch() int64 {
+func (m *EventTopicRewardForfeited) GetEpoch() int64 {
 	if m != nil {
 		return m.Epoch
 	}
 	return 0
 }
 
-// Emitted when a topic's reward goes back to the ecosystem account because
-// distributing and paying it out to the topic's actors failed.
-type EventTopicRewardForfeitedDistributionFailed struct {
-	TopicId uint64 `protobuf:"varint,1,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
-	// The topic's EpochLastEnded. For a topic rewarded in this block, this is
-	// the height of the block the event is emitted in.
-	Epoch int64 `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// The reward nonce whose settlement failed.
-	RewardNonce int64 `protobuf:"varint,3,opt,name=reward_nonce,json=rewardNonce,proto3" json:"reward_nonce,omitempty"`
-	// The coins moved to the ecosystem account, zero when the reward was under
-	// one unit and nothing moved.
-	Amount cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=amount,proto3,customtype=cosmossdk.io/math.Int" json:"amount"`
-}
-
-func (m *EventTopicRewardForfeitedDistributionFailed) Reset() {
-	*m = EventTopicRewardForfeitedDistributionFailed{}
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) String() string {
-	return proto.CompactTextString(m)
-}
-func (*EventTopicRewardForfeitedDistributionFailed) ProtoMessage() {}
-func (*EventTopicRewardForfeitedDistributionFailed) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{78}
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_EventTopicRewardForfeitedDistributionFailed.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_EventTopicRewardForfeitedDistributionFailed.Merge(m, src)
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) XXX_Size() int {
-	return m.Size()
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) XXX_DiscardUnknown() {
-	xxx_messageInfo_EventTopicRewardForfeitedDistributionFailed.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_EventTopicRewardForfeitedDistributionFailed proto.InternalMessageInfo
-
-func (m *EventTopicRewardForfeitedDistributionFailed) GetTopicId() uint64 {
+func (m *EventTopicRewardForfeited) GetReason() TopicRewardForfeitReason {
 	if m != nil {
-		return m.TopicId
+		return m.Reason
 	}
-	return 0
+	return TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_UNSPECIFIED
 }
 
-func (m *EventTopicRewardForfeitedDistributionFailed) GetEpoch() int64 {
-	if m != nil {
-		return m.Epoch
-	}
-	return 0
-}
-
-func (m *EventTopicRewardForfeitedDistributionFailed) GetRewardNonce() int64 {
+func (m *EventTopicRewardForfeited) GetRewardNonce() int64 {
 	if m != nil {
 		return m.RewardNonce
 	}
@@ -5053,7 +5730,7 @@ func (m *EventNonceExpired) Reset()         { *m = EventNonceExpired{} }
 func (m *EventNonceExpired) String() string { return proto.CompactTextString(m) }
 func (*EventNonceExpired) ProtoMessage()    {}
 func (*EventNonceExpired) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{79}
+	return fileDescriptor_7b47b818a84180ad, []int{88}
 }
 func (m *EventNonceExpired) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5133,7 +5810,7 @@ func (m *EventEpochLabelRegistryFrozen) Reset()         { *m = EventEpochLabelRe
 func (m *EventEpochLabelRegistryFrozen) String() string { return proto.CompactTextString(m) }
 func (*EventEpochLabelRegistryFrozen) ProtoMessage()    {}
 func (*EventEpochLabelRegistryFrozen) Descriptor() ([]byte, []int) {
-	return fileDescriptor_7b47b818a84180ad, []int{80}
+	return fileDescriptor_7b47b818a84180ad, []int{89}
 }
 func (m *EventEpochLabelRegistryFrozen) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5202,6 +5879,9 @@ func init() {
 	proto.RegisterEnum("emissions.v10.ActorType", ActorType_name, ActorType_value)
 	proto.RegisterEnum("emissions.v10.RewardPayoutFailureReason", RewardPayoutFailureReason_name, RewardPayoutFailureReason_value)
 	proto.RegisterEnum("emissions.v10.TopicStatusChangeReason", TopicStatusChangeReason_name, TopicStatusChangeReason_value)
+	proto.RegisterEnum("emissions.v10.PayloadAdmissionOutcome", PayloadAdmissionOutcome_name, PayloadAdmissionOutcome_value)
+	proto.RegisterEnum("emissions.v10.TopicFundSource", TopicFundSource_name, TopicFundSource_value)
+	proto.RegisterEnum("emissions.v10.TopicRewardForfeitReason", TopicRewardForfeitReason_name, TopicRewardForfeitReason_value)
 	proto.RegisterEnum("emissions.v10.NonceExpiredReason", NonceExpiredReason_name, NonceExpiredReason_value)
 	proto.RegisterType((*EventScoresSet)(nil), "emissions.v10.EventScoresSet")
 	proto.RegisterType((*EventRewardsSettled)(nil), "emissions.v10.EventRewardsSettled")
@@ -5210,6 +5890,8 @@ func init() {
 	proto.RegisterType((*EventNetworkInferenceBundle)(nil), "emissions.v10.EventNetworkInferenceBundle")
 	proto.RegisterType((*EventInsertInfererPayload)(nil), "emissions.v10.EventInsertInfererPayload")
 	proto.RegisterType((*EventInsertForecasterPayload)(nil), "emissions.v10.EventInsertForecasterPayload")
+	proto.RegisterType((*EventInferenceEvictedFromActiveSet)(nil), "emissions.v10.EventInferenceEvictedFromActiveSet")
+	proto.RegisterType((*EventForecastEvictedFromActiveSet)(nil), "emissions.v10.EventForecastEvictedFromActiveSet")
 	proto.RegisterType((*EventCreateNewTopic)(nil), "emissions.v10.EventCreateNewTopic")
 	proto.RegisterType((*EventTopicUpdated)(nil), "emissions.v10.EventTopicUpdated")
 	proto.RegisterType((*EventAddStake)(nil), "emissions.v10.EventAddStake")
@@ -5219,6 +5901,8 @@ func init() {
 	proto.RegisterType((*EventReputerStakeUpdated)(nil), "emissions.v10.EventReputerStakeUpdated")
 	proto.RegisterType((*EventRewardDelegateStake)(nil), "emissions.v10.EventRewardDelegateStake")
 	proto.RegisterType((*EventInsertReputerPayload)(nil), "emissions.v10.EventInsertReputerPayload")
+	proto.RegisterType((*EventReputerLossEvictedFromActiveSet)(nil), "emissions.v10.EventReputerLossEvictedFromActiveSet")
+	proto.RegisterType((*EventReputerSubmissionRetired)(nil), "emissions.v10.EventReputerSubmissionRetired")
 	proto.RegisterType((*EventReputerRegistered)(nil), "emissions.v10.EventReputerRegistered")
 	proto.RegisterType((*EventWorkerRegistered)(nil), "emissions.v10.EventWorkerRegistered")
 	proto.RegisterType((*EventNodeOwnerUpdated)(nil), "emissions.v10.EventNodeOwnerUpdated")
@@ -5246,6 +5930,12 @@ func init() {
 	proto.RegisterType((*EventTopicWorkerWhitelistRemoved)(nil), "emissions.v10.EventTopicWorkerWhitelistRemoved")
 	proto.RegisterType((*EventTopicReputerWhitelistAdded)(nil), "emissions.v10.EventTopicReputerWhitelistAdded")
 	proto.RegisterType((*EventTopicReputerWhitelistRemoved)(nil), "emissions.v10.EventTopicReputerWhitelistRemoved")
+	proto.RegisterType((*EventGlobalForecasterWhitelistAdded)(nil), "emissions.v10.EventGlobalForecasterWhitelistAdded")
+	proto.RegisterType((*EventGlobalForecasterWhitelistRemoved)(nil), "emissions.v10.EventGlobalForecasterWhitelistRemoved")
+	proto.RegisterType((*EventTopicForecasterWhitelistEnabled)(nil), "emissions.v10.EventTopicForecasterWhitelistEnabled")
+	proto.RegisterType((*EventTopicForecasterWhitelistDisabled)(nil), "emissions.v10.EventTopicForecasterWhitelistDisabled")
+	proto.RegisterType((*EventTopicForecasterWhitelistAdded)(nil), "emissions.v10.EventTopicForecasterWhitelistAdded")
+	proto.RegisterType((*EventTopicForecasterWhitelistRemoved)(nil), "emissions.v10.EventTopicForecasterWhitelistRemoved")
 	proto.RegisterType((*EventForecastTaskScoreSet)(nil), "emissions.v10.EventForecastTaskScoreSet")
 	proto.RegisterType((*EventWorkerLastCommitSet)(nil), "emissions.v10.EventWorkerLastCommitSet")
 	proto.RegisterType((*EventReputerLastCommitSet)(nil), "emissions.v10.EventReputerLastCommitSet")
@@ -5280,8 +5970,7 @@ func init() {
 	proto.RegisterType((*EventReputerSubmissionWindowOpened)(nil), "emissions.v10.EventReputerSubmissionWindowOpened")
 	proto.RegisterType((*EventReputerSubmissionWindowClosed)(nil), "emissions.v10.EventReputerSubmissionWindowClosed")
 	proto.RegisterType((*EventRewardPayoutFailed)(nil), "emissions.v10.EventRewardPayoutFailed")
-	proto.RegisterType((*EventTopicRewardForfeitedNoRewardNonce)(nil), "emissions.v10.EventTopicRewardForfeitedNoRewardNonce")
-	proto.RegisterType((*EventTopicRewardForfeitedDistributionFailed)(nil), "emissions.v10.EventTopicRewardForfeitedDistributionFailed")
+	proto.RegisterType((*EventTopicRewardForfeited)(nil), "emissions.v10.EventTopicRewardForfeited")
 	proto.RegisterType((*EventNonceExpired)(nil), "emissions.v10.EventNonceExpired")
 	proto.RegisterType((*EventEpochLabelRegistryFrozen)(nil), "emissions.v10.EventEpochLabelRegistryFrozen")
 }
@@ -5289,216 +5978,245 @@ func init() {
 func init() { proto.RegisterFile("emissions/v10/events.proto", fileDescriptor_7b47b818a84180ad) }
 
 var fileDescriptor_7b47b818a84180ad = []byte{
-	// 3329 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xec, 0x5c, 0x4d, 0x6c, 0x1b, 0xc7,
-	0x15, 0xf6, 0x92, 0x12, 0x25, 0x3d, 0xc9, 0x0a, 0xbd, 0xfe, 0x09, 0xed, 0xc4, 0xb2, 0xbc, 0x69,
-	0x1c, 0x45, 0x89, 0x25, 0x59, 0x4a, 0xea, 0xfc, 0xba, 0xa1, 0xc8, 0x95, 0x4d, 0x44, 0x26, 0xe9,
-	0x25, 0x29, 0xc5, 0x69, 0x9b, 0xed, 0x8a, 0x3b, 0x92, 0xb6, 0x26, 0x67, 0xd8, 0xdd, 0xa5, 0x24,
-	0xe7, 0x54, 0xb4, 0x40, 0x92, 0x1e, 0x0a, 0x04, 0xe8, 0x29, 0x97, 0x36, 0x45, 0x81, 0xa2, 0x40,
-	0x2f, 0x49, 0xda, 0x02, 0xbd, 0xb4, 0x01, 0x0a, 0x14, 0x08, 0x50, 0x04, 0x0d, 0x7a, 0x2a, 0x7a,
-	0x08, 0xda, 0x24, 0x40, 0x82, 0xa2, 0xc7, 0x1e, 0x8b, 0xa6, 0xd8, 0x99, 0x59, 0x72, 0xb9, 0x5a,
-	0xae, 0x28, 0x2d, 0xed, 0x38, 0x49, 0x2f, 0x82, 0x76, 0x7e, 0xde, 0xcf, 0xf7, 0xde, 0xbc, 0x79,
-	0x33, 0x6f, 0x24, 0x38, 0x85, 0xea, 0x86, 0x65, 0x19, 0x04, 0x5b, 0xb3, 0x5b, 0x17, 0xe6, 0x66,
-	0xd1, 0x16, 0xc2, 0xb6, 0x35, 0xd3, 0x30, 0x89, 0x4d, 0xc4, 0xc3, 0xad, 0xbe, 0x99, 0xad, 0x0b,
-	0x73, 0xa7, 0x8e, 0x68, 0x75, 0x03, 0x93, 0x59, 0xfa, 0x93, 0x8d, 0x38, 0x75, 0xb2, 0x4a, 0xac,
-	0x3a, 0xb1, 0x54, 0xfa, 0x35, 0xcb, 0x3e, 0x78, 0xd7, 0x99, 0x4e, 0xc2, 0x06, 0x6e, 0x34, 0xed,
-	0x6d, 0x62, 0xde, 0x40, 0xa6, 0x3b, 0xb7, 0x73, 0x80, 0x4d, 0x1a, 0x46, 0x95, 0x77, 0xa5, 0x3c,
-	0x5d, 0x0b, 0xb3, 0x98, 0xe0, 0x2a, 0x0a, 0xa0, 0xba, 0x30, 0xbb, 0xa5, 0xd5, 0x9a, 0x48, 0x5d,
-	0x6b, 0x62, 0xbd, 0x86, 0x02, 0xa8, 0x3e, 0x3e, 0xdb, 0xd0, 0x4c, 0xad, 0xee, 0x4a, 0x74, 0x6c,
-	0x83, 0x6c, 0x10, 0x26, 0xa9, 0xf3, 0x1b, 0x6b, 0x95, 0x5e, 0x8d, 0xc1, 0xb8, 0xec, 0x68, 0x5d,
-	0xaa, 0x12, 0x13, 0x59, 0x25, 0x64, 0x8b, 0x17, 0x01, 0xb4, 0xaa, 0x4d, 0x4c, 0xd5, 0xbe, 0xd9,
-	0x40, 0x29, 0x61, 0x52, 0x98, 0x1a, 0x9f, 0x4f, 0xcd, 0x74, 0x80, 0x31, 0x93, 0x76, 0x06, 0x94,
-	0x6f, 0x36, 0x90, 0x32, 0xa2, 0xb9, 0xbf, 0x8a, 0x27, 0x61, 0x98, 0xaa, 0xa1, 0x1a, 0x7a, 0x2a,
-	0x36, 0x29, 0x4c, 0x0d, 0x28, 0x43, 0xf4, 0x3b, 0xa7, 0x8b, 0xf7, 0xc3, 0xd8, 0x5a, 0x8d, 0x54,
-	0x6f, 0xa8, 0x9b, 0xc8, 0xd8, 0xd8, 0xb4, 0x53, 0xf1, 0x49, 0x61, 0x2a, 0xbe, 0x18, 0x4b, 0x09,
-	0xca, 0x28, 0x6d, 0xbf, 0x42, 0x9b, 0xc5, 0x7b, 0x61, 0x44, 0xd3, 0x75, 0x13, 0x59, 0x16, 0xb2,
-	0x52, 0x03, 0x93, 0xf1, 0xa9, 0x11, 0xa5, 0xdd, 0x20, 0x16, 0x20, 0x61, 0x51, 0x29, 0x53, 0x83,
-	0x4e, 0xd7, 0xe2, 0xc5, 0x77, 0xde, 0x3f, 0x73, 0xe8, 0x6f, 0xef, 0x9f, 0x99, 0xdd, 0x30, 0xec,
-	0xcd, 0xe6, 0xda, 0x4c, 0x95, 0xd4, 0x67, 0xb5, 0x5a, 0x8d, 0x98, 0xda, 0x79, 0x8c, 0x28, 0xda,
-	0xee, 0x67, 0x75, 0x53, 0x33, 0xf0, 0x6c, 0x5d, 0xb3, 0x37, 0x67, 0xb2, 0xa8, 0xaa, 0x70, 0x32,
-	0xe2, 0x31, 0x18, 0xa4, 0xe8, 0xa6, 0x12, 0x8e, 0x38, 0x0a, 0xfb, 0x90, 0xde, 0x8e, 0xc1, 0x51,
-	0x0a, 0x89, 0x82, 0xb6, 0x35, 0x53, 0x77, 0x30, 0xb1, 0x6b, 0x48, 0xbf, 0x73, 0x71, 0xb9, 0x06,
-	0x43, 0x26, 0x13, 0x35, 0x2a, 0x30, 0x2e, 0x1d, 0xf1, 0x1c, 0xdc, 0xe5, 0x95, 0x4b, 0xb5, 0x77,
-	0x38, 0x46, 0x87, 0x3d, 0x62, 0x95, 0x77, 0xda, 0x08, 0x0e, 0x79, 0x11, 0xfc, 0x44, 0xe0, 0x08,
-	0xe6, 0x19, 0xb7, 0x65, 0x62, 0x51, 0xcf, 0xf2, 0x02, 0x21, 0x84, 0x03, 0x11, 0x0b, 0x06, 0xe2,
-	0x19, 0x18, 0xf3, 0x7a, 0x3d, 0xc5, 0x6b, 0x74, 0xfe, 0xa4, 0xd7, 0x0a, 0x0b, 0x33, 0x2b, 0xce,
-	0x88, 0x45, 0x3a, 0x80, 0x51, 0xd8, 0x6a, 0x37, 0xb4, 0x25, 0x1e, 0xf0, 0x48, 0x2c, 0x5e, 0x84,
-	0x04, 0xa7, 0x38, 0x48, 0x29, 0x9e, 0xf1, 0xd9, 0x95, 0x6a, 0xe3, 0xa1, 0xab, 0xf0, 0xe1, 0xd2,
-	0xbf, 0x87, 0x20, 0xe9, 0xef, 0x14, 0x4f, 0x03, 0xa0, 0x1d, 0xdb, 0xd4, 0x54, 0x5d, 0xb3, 0x35,
-	0xaa, 0xe9, 0x98, 0x32, 0x42, 0x5b, 0xb2, 0x9a, 0xad, 0x89, 0x2f, 0xc0, 0x78, 0x95, 0xd4, 0xd7,
-	0x0c, 0x8c, 0x74, 0x95, 0x8a, 0x46, 0xb5, 0x8d, 0x60, 0xb6, 0xc3, 0x2e, 0x39, 0x2a, 0x84, 0xf8,
-	0x1c, 0x8c, 0x62, 0xcd, 0xd8, 0x42, 0x9c, 0x78, 0x3c, 0x1a, 0x71, 0xa0, 0xb4, 0x18, 0xe5, 0x87,
-	0xe0, 0x88, 0x81, 0xd7, 0x91, 0x89, 0x4c, 0xd5, 0xef, 0x8f, 0x49, 0xde, 0x91, 0x6e, 0xb9, 0xe5,
-	0x05, 0x38, 0xb6, 0x4e, 0x4c, 0x54, 0xd5, 0x2c, 0xbb, 0x63, 0x3c, 0xf5, 0x51, 0xe5, 0x68, 0xbb,
-	0xaf, 0x3d, 0xe5, 0x05, 0x18, 0x77, 0xe9, 0x53, 0xd9, 0xad, 0x54, 0x22, 0x9a, 0x43, 0x1f, 0xe6,
-	0xe4, 0xa8, 0xf8, 0x96, 0xa8, 0xc3, 0x11, 0x8f, 0x48, 0x9c, 0xc5, 0x50, 0x34, 0x16, 0xc9, 0x36,
-	0x45, 0xce, 0xa5, 0x06, 0x27, 0x08, 0x46, 0x2a, 0x69, 0xda, 0xaa, 0x4f, 0x9b, 0xe1, 0x68, 0xac,
-	0x8e, 0x12, 0x8c, 0x0a, 0x4d, 0x3b, 0xd7, 0xa1, 0x93, 0x09, 0x27, 0x5d, 0x6e, 0xbb, 0x75, 0x1b,
-	0x89, 0xc6, 0xf0, 0x04, 0x63, 0xb8, 0xe4, 0xd7, 0xb0, 0x01, 0x29, 0x87, 0xa7, 0x81, 0x03, 0x58,
-	0x42, 0x34, 0x96, 0xc7, 0x09, 0x46, 0x39, 0xbc, 0x8b, 0xe3, 0x4b, 0x02, 0x9c, 0xf5, 0x83, 0xba,
-	0x9b, 0xf7, 0x28, 0xe5, 0xfd, 0x14, 0xe7, 0xfd, 0xc8, 0x3e, 0x79, 0xa7, 0x4d, 0x53, 0xbb, 0xa9,
-	0x9c, 0xee, 0x00, 0xd9, 0x2f, 0xc8, 0x13, 0x03, 0x9f, 0xbc, 0x7e, 0x46, 0x90, 0x5e, 0x19, 0x81,
-	0x7b, 0xbc, 0x11, 0x8e, 0x8d, 0xc6, 0x55, 0x37, 0x02, 0x84, 0x44, 0xba, 0x56, 0x00, 0x8a, 0x79,
-	0x03, 0xd0, 0x19, 0x18, 0xad, 0x69, 0x6b, 0xa8, 0xa6, 0x62, 0xad, 0x8e, 0xac, 0x54, 0x9c, 0xae,
-	0x11, 0xa0, 0x4d, 0x79, 0xa7, 0xe5, 0x96, 0x2f, 0xbd, 0xea, 0xae, 0xa0, 0x94, 0xa0, 0x71, 0x23,
-	0x1a, 0x98, 0xbe, 0xc8, 0xf4, 0xcd, 0xce, 0xc8, 0x34, 0xd4, 0x07, 0x0e, 0xde, 0xf0, 0xa4, 0xef,
-	0x0a, 0x1f, 0xc3, 0x94, 0xc3, 0xd3, 0x9c, 0xc3, 0xa3, 0xfb, 0xe4, 0x70, 0x55, 0xb3, 0x4d, 0x63,
-	0xc7, 0x1f, 0x44, 0xbe, 0x1d, 0x14, 0x44, 0x46, 0xfa, 0xc1, 0x68, 0x77, 0x28, 0x31, 0xbb, 0x86,
-	0x12, 0xe8, 0x07, 0xc3, 0xc0, 0x80, 0xb2, 0x13, 0x16, 0x50, 0x46, 0xfb, 0xc1, 0xb6, 0x5b, 0x58,
-	0xd9, 0x0a, 0x09, 0x2b, 0x63, 0xfd, 0x60, 0xdc, 0x25, 0xb8, 0xbc, 0xdc, 0x53, 0x70, 0x39, 0x4c,
-	0x83, 0x4b, 0x44, 0x09, 0xc2, 0xa3, 0x8b, 0xb3, 0xca, 0x49, 0xd3, 0xae, 0x19, 0xc8, 0x54, 0x4d,
-	0x64, 0x19, 0x96, 0xad, 0x61, 0x3b, 0x35, 0x3e, 0x29, 0x4c, 0x0d, 0x2b, 0x49, 0xde, 0xa1, 0xb8,
-	0xed, 0x3c, 0x14, 0xbd, 0x1e, 0x83, 0x93, 0x34, 0x14, 0xe5, 0xb0, 0x85, 0x4c, 0x97, 0x72, 0x51,
-	0xbb, 0x59, 0x23, 0x9a, 0x2e, 0xa6, 0x60, 0x88, 0x6b, 0x44, 0xe3, 0xd0, 0x88, 0xe2, 0x7e, 0x76,
-	0x89, 0x43, 0xde, 0xc0, 0x15, 0xef, 0x0c, 0x5c, 0xd7, 0x61, 0x90, 0x2d, 0xdb, 0x01, 0x6a, 0x8a,
-	0x0c, 0x07, 0xe2, 0xc9, 0xfd, 0x00, 0xb1, 0x48, 0x9a, 0x58, 0x47, 0xba, 0xbc, 0xd3, 0x78, 0x64,
-	0xce, 0x89, 0xf6, 0x8c, 0xa2, 0x2f, 0x61, 0x1a, 0xf4, 0x27, 0x4c, 0x8f, 0x41, 0xc2, 0x93, 0x0e,
-	0x8c, 0xce, 0x4f, 0xfa, 0xb2, 0xb3, 0x9c, 0x73, 0xba, 0x5a, 0x76, 0x62, 0x25, 0x0f, 0x34, 0x0a,
-	0x1f, 0xcf, 0x21, 0xfa, 0x69, 0x0c, 0xee, 0xf5, 0x40, 0xd4, 0x46, 0xdd, 0x45, 0x69, 0x02, 0xa0,
-	0x6d, 0x6f, 0x0e, 0x94, 0xa7, 0x65, 0xff, 0x58, 0xed, 0x2b, 0x5a, 0xef, 0xce, 0x7a, 0x06, 0xfb,
-	0x9a, 0xf5, 0x74, 0xa2, 0x9b, 0xf0, 0xa1, 0xcb, 0x31, 0x4a, 0xf3, 0x94, 0x3d, 0x63, 0x22, 0xcd,
-	0x46, 0x79, 0xb4, 0x5d, 0x76, 0x54, 0x11, 0xa7, 0x61, 0x90, 0xea, 0x44, 0x41, 0x19, 0x9d, 0x3f,
-	0xe6, 0x43, 0x9e, 0x0e, 0x52, 0xd8, 0x10, 0xe9, 0x79, 0x38, 0x42, 0x49, 0xd0, 0xc6, 0x4a, 0x43,
-	0xd7, 0x6c, 0xa4, 0x87, 0xed, 0x84, 0x2d, 0xda, 0xb1, 0xbd, 0x69, 0x7f, 0x2a, 0xc0, 0x61, 0x4a,
-	0x3c, 0xad, 0xeb, 0x25, 0x5b, 0xbb, 0x11, 0xba, 0xc5, 0xa6, 0x9c, 0x03, 0x51, 0xa3, 0xe9, 0xd8,
-	0x32, 0xc6, 0x9c, 0x9e, 0x7f, 0x3a, 0x07, 0x29, 0x1d, 0xd5, 0xd0, 0x86, 0x66, 0x13, 0x93, 0x25,
-	0xc6, 0x4a, 0xbb, 0x41, 0xbc, 0x02, 0x09, 0xad, 0x4e, 0x9a, 0xd8, 0xe6, 0x2e, 0x3e, 0xc7, 0x0d,
-	0x70, 0x9c, 0x1d, 0xed, 0x2d, 0xfd, 0xc6, 0x8c, 0x41, 0x18, 0xcc, 0x39, 0x6c, 0xff, 0xe5, 0xd7,
-	0xe7, 0x81, 0x9f, 0xf9, 0x73, 0xd8, 0xfe, 0xc5, 0xc7, 0x6f, 0x4c, 0x0b, 0x0a, 0x9f, 0x2f, 0x5e,
-	0x83, 0x51, 0x26, 0x9c, 0xe5, 0xc8, 0x4a, 0x3d, 0xfa, 0x20, 0xe4, 0x80, 0x12, 0xa1, 0xfa, 0x4a,
-	0xdf, 0x8b, 0xf1, 0x93, 0x86, 0x82, 0xea, 0x64, 0x0b, 0x7d, 0x39, 0x41, 0xf8, 0x48, 0x80, 0x14,
-	0x07, 0xe1, 0x3b, 0x4d, 0x64, 0xd9, 0xb4, 0x95, 0x02, 0xa2, 0xd5, 0xee, 0x6c, 0x30, 0x1e, 0x82,
-	0x23, 0x55, 0x52, 0x6f, 0xd4, 0x90, 0x6d, 0x10, 0xec, 0x9e, 0x72, 0x07, 0x69, 0x38, 0x49, 0xb6,
-	0x3b, 0xd8, 0x31, 0x57, 0xaa, 0xc1, 0xdd, 0x6c, 0x31, 0x6a, 0xb8, 0x8a, 0x6a, 0xb7, 0x58, 0x49,
-	0xe9, 0xb5, 0x36, 0xa8, 0x74, 0x38, 0xe5, 0xd7, 0xc3, 0xfa, 0xed, 0xce, 0xaf, 0x0d, 0x5b, 0x3c,
-	0x1a, 0x6c, 0xd2, 0xef, 0xdb, 0xb2, 0x6d, 0x6b, 0xa6, 0x9e, 0x65, 0x42, 0xdf, 0x3a, 0xef, 0x2f,
-	0xf8, 0x0c, 0x7e, 0xf0, 0x3b, 0x26, 0xae, 0xc0, 0x4f, 0x84, 0x8e, 0xed, 0x99, 0x43, 0xec, 0x6e,
-	0x3c, 0xfb, 0x3e, 0x27, 0x78, 0xf4, 0x8a, 0x77, 0xea, 0x75, 0xe0, 0x2b, 0x8c, 0x2a, 0x9c, 0xf0,
-	0x5a, 0x5f, 0x41, 0x1b, 0x86, 0xb3, 0xe9, 0x1d, 0xd4, 0xf6, 0xc7, 0x60, 0x90, 0x6c, 0xe3, 0x96,
-	0x7c, 0xec, 0x43, 0xfa, 0x16, 0x1c, 0xa7, 0x4c, 0x56, 0xe9, 0x1d, 0x68, 0x6f, 0x3c, 0x4e, 0x40,
-	0x82, 0x5d, 0x99, 0x72, 0x16, 0xfc, 0xab, 0x0b, 0x87, 0x1f, 0x09, 0x9c, 0x45, 0x9e, 0xe8, 0xa8,
-	0xe0, 0x34, 0xb9, 0x2e, 0x7c, 0x16, 0xc6, 0x30, 0xd1, 0x91, 0xbb, 0x13, 0xf3, 0xfd, 0x7d, 0xd4,
-	0x69, 0xe3, 0x9b, 0xb0, 0x78, 0x0f, 0x8c, 0x90, 0x9a, 0xae, 0x32, 0xb2, 0x8c, 0xdb, 0x30, 0xa9,
-	0xe9, 0x94, 0x8c, 0xd3, 0x89, 0xd1, 0xb6, 0xea, 0xe5, 0x39, 0x8c, 0xd1, 0x36, 0xeb, 0x3c, 0x0d,
-	0x60, 0x58, 0xaa, 0x8b, 0xc5, 0x00, 0x4d, 0xd5, 0x46, 0x0c, 0x8b, 0x83, 0x29, 0x15, 0x3a, 0x97,
-	0x56, 0x05, 0x9b, 0xd1, 0xe0, 0x95, 0x96, 0x79, 0x68, 0x60, 0x40, 0xf6, 0x4a, 0xaf, 0x0b, 0x94,
-	0xd2, 0x0f, 0x05, 0x7e, 0xfd, 0xbb, 0xd4, 0xc4, 0x3a, 0xdb, 0xf1, 0xc3, 0xa9, 0xac, 0x3b, 0xf9,
-	0x5b, 0x8b, 0x0a, 0xfb, 0xea, 0xe3, 0x72, 0xbf, 0xc4, 0xc5, 0x29, 0xd2, 0x9b, 0xeb, 0x12, 0xb2,
-	0xc5, 0x87, 0x21, 0xc1, 0xae, 0xb1, 0x83, 0x32, 0x90, 0xc7, 0x67, 0xd8, 0x40, 0x85, 0x8f, 0x91,
-	0xe6, 0x38, 0xdc, 0xab, 0x9b, 0x86, 0x8d, 0x6a, 0x86, 0x65, 0xa7, 0xf5, 0xba, 0x81, 0xd3, 0xba,
-	0x8e, 0xe8, 0x82, 0xd2, 0x9c, 0x2f, 0x6e, 0x7f, 0xf6, 0x21, 0xcd, 0xc3, 0xa9, 0x80, 0x19, 0x6c,
-	0x8f, 0xed, 0x36, 0xe7, 0x51, 0xbe, 0xa4, 0x2f, 0xd7, 0xc8, 0x9a, 0x56, 0xf3, 0xcc, 0x74, 0xd8,
-	0xa4, 0x60, 0xa8, 0xd3, 0xd1, 0xdc, 0x4f, 0xe9, 0x22, 0xbf, 0x33, 0xf0, 0x4d, 0x73, 0x79, 0x75,
-	0x9f, 0xf8, 0x24, 0x9c, 0xf1, 0x4e, 0xa4, 0xa6, 0xeb, 0x99, 0xeb, 0xd3, 0x70, 0xb6, 0xfb, 0xe4,
-	0xbd, 0x79, 0x3f, 0x05, 0x93, 0x9e, 0xe9, 0xdc, 0x8d, 0x7b, 0x66, 0x7e, 0x09, 0xa4, 0x90, 0xd9,
-	0x7b, 0x73, 0x7f, 0x02, 0x26, 0x3c, 0xf3, 0xa9, 0x69, 0x7a, 0xe6, 0xdd, 0x29, 0x79, 0xe7, 0xdc,
-	0xbd, 0x39, 0x3f, 0xcd, 0x67, 0xd3, 0x45, 0xe1, 0x43, 0x4d, 0xc6, 0xda, 0x5a, 0x2d, 0x74, 0xc1,
-	0x49, 0x97, 0x38, 0xea, 0x41, 0xd3, 0xb3, 0x86, 0xb5, 0xbf, 0xf9, 0x7e, 0xdc, 0x7a, 0xe0, 0xff,
-	0x35, 0x0e, 0x7c, 0xe0, 0xfc, 0x5e, 0x04, 0x70, 0x7d, 0x8e, 0x12, 0xa0, 0x87, 0x02, 0xb2, 0x7f,
-	0x9f, 0x0b, 0x9c, 0xbc, 0x37, 0xf6, 0x15, 0x6e, 0xf5, 0x20, 0xf0, 0x18, 0xeb, 0xf0, 0xd0, 0xe9,
-	0x92, 0x8d, 0x75, 0x92, 0x5d, 0x0d, 0x31, 0xa9, 0x2b, 0xd4, 0x81, 0x08, 0xaf, 0x78, 0xb1, 0x0a,
-	0x5e, 0x22, 0x07, 0xa2, 0xfb, 0x5c, 0x98, 0x13, 0x44, 0x92, 0xf8, 0x5d, 0x37, 0x2b, 0x71, 0xcf,
-	0xc2, 0x65, 0xcd, 0xba, 0x41, 0x4b, 0x80, 0x7b, 0xd4, 0x69, 0xae, 0xc2, 0x20, 0x2d, 0x9e, 0x45,
-	0x2d, 0x59, 0x30, 0x2a, 0xe2, 0x1c, 0x88, 0x34, 0xaf, 0x51, 0xbb, 0x54, 0xc1, 0x92, 0xb4, 0x77,
-	0xd1, 0x53, 0x01, 0x0a, 0xac, 0xdf, 0x48, 0x2f, 0xbb, 0x69, 0x22, 0x33, 0xeb, 0xb2, 0x66, 0xd9,
-	0x19, 0x52, 0xaf, 0x1b, 0x76, 0x7f, 0xca, 0x4e, 0x0f, 0xba, 0x4c, 0x59, 0xbd, 0xe9, 0x68, 0x67,
-	0xbd, 0x29, 0xef, 0x74, 0xb9, 0x92, 0xbc, 0xe2, 0x22, 0xcb, 0xed, 0xf5, 0x19, 0x8a, 0xf2, 0x92,
-	0x00, 0xc7, 0xbc, 0xfe, 0xe3, 0x56, 0x33, 0x9d, 0x84, 0xc6, 0x95, 0xc2, 0x59, 0x7b, 0xf1, 0xa9,
-	0x01, 0x65, 0x98, 0x8b, 0xd1, 0x51, 0x4d, 0x8c, 0xf5, 0xa7, 0x9a, 0x28, 0xfd, 0x20, 0xc6, 0x6f,
-	0x06, 0xe4, 0xab, 0xe9, 0x5b, 0x5b, 0x67, 0x3e, 0xe6, 0x45, 0xa7, 0x95, 0x34, 0xdf, 0xe6, 0xb2,
-	0xf2, 0x3d, 0x30, 0x62, 0x58, 0xaa, 0x56, 0xb5, 0x8d, 0x2d, 0x44, 0x6f, 0xac, 0x86, 0x95, 0x61,
-	0xc3, 0x4a, 0xd3, 0x6f, 0xe9, 0x97, 0x31, 0x38, 0x4d, 0xb1, 0x58, 0x76, 0xd2, 0x36, 0x6c, 0xe0,
-	0x8d, 0x0c, 0x41, 0xeb, 0xeb, 0x46, 0xd5, 0x40, 0xd8, 0xbe, 0xb3, 0xeb, 0xef, 0x5f, 0x87, 0xb1,
-	0xaa, 0x47, 0xd6, 0xa8, 0x70, 0x75, 0x10, 0xeb, 0x52, 0x8b, 0xff, 0x58, 0x68, 0xdd, 0xdc, 0xd1,
-	0x1b, 0x2d, 0x5e, 0x6e, 0x51, 0xd0, 0x86, 0x89, 0xfa, 0xb4, 0xa0, 0x3a, 0x74, 0x8e, 0x07, 0xd6,
-	0xd6, 0x1d, 0x66, 0x1c, 0x8f, 0x48, 0xab, 0x81, 0xd2, 0x69, 0x6b, 0x3a, 0xe8, 0xd5, 0xf4, 0x9f,
-	0x02, 0xdf, 0x44, 0xda, 0xb7, 0x93, 0x5f, 0x5c, 0x65, 0xff, 0x25, 0xf0, 0x9d, 0x2d, 0xaf, 0x19,
-	0x5b, 0xe8, 0x0b, 0x6f, 0xdb, 0x3f, 0x0a, 0xfc, 0x90, 0x41, 0x03, 0x71, 0x0e, 0x1b, 0xb6, 0xe1,
-	0x24, 0xc3, 0xfd, 0xd3, 0xb3, 0x00, 0x09, 0x26, 0x41, 0xd4, 0x62, 0x3f, 0x27, 0xd3, 0x65, 0x97,
-	0xfd, 0xaf, 0xbb, 0x1a, 0xbd, 0x7a, 0xc8, 0x75, 0xad, 0x95, 0x38, 0x7c, 0x86, 0xa1, 0xab, 0x95,
-	0x98, 0x0c, 0xf4, 0x25, 0x31, 0x09, 0x36, 0xe4, 0x1f, 0xdc, 0x3b, 0x06, 0x6e, 0x3c, 0x5b, 0xcf,
-	0x13, 0xb3, 0xde, 0x1f, 0x1b, 0x5e, 0x83, 0x21, 0xcb, 0xd6, 0x31, 0x31, 0xeb, 0x51, 0x8d, 0xe8,
-	0xd2, 0xe9, 0x62, 0xc5, 0x7f, 0x08, 0xfc, 0xc2, 0x87, 0xaf, 0xbb, 0x55, 0xca, 0xdf, 0xba, 0x4d,
-	0x2b, 0x6e, 0x9b, 0x71, 0x8b, 0xbc, 0xe2, 0x38, 0x9d, 0x2e, 0x86, 0xfa, 0xc8, 0x9f, 0xdf, 0x7e,
-	0x31, 0xd5, 0x7c, 0x4b, 0x80, 0x39, 0x76, 0x5f, 0x62, 0xa2, 0x2d, 0x83, 0x34, 0xad, 0x22, 0x32,
-	0xab, 0x08, 0xdb, 0xda, 0x06, 0x62, 0xe9, 0x5e, 0x99, 0xd0, 0x9b, 0x52, 0x9d, 0x27, 0xa3, 0x54,
-	0x7b, 0xbf, 0x8a, 0x42, 0xb0, 0x8a, 0xab, 0x00, 0x8d, 0x16, 0xb5, 0xa8, 0xe9, 0xbe, 0x87, 0x94,
-	0x74, 0x8d, 0x27, 0x83, 0x45, 0xb3, 0x89, 0x91, 0x82, 0xaa, 0xc4, 0xd4, 0x2d, 0xf1, 0x6c, 0x90,
-	0x50, 0x9d, 0x02, 0x75, 0x8f, 0x11, 0xd2, 0x9f, 0xdd, 0xcd, 0xd3, 0xbd, 0x1f, 0x66, 0xda, 0x97,
-	0x36, 0x35, 0x33, 0xda, 0x45, 0xb6, 0x06, 0x49, 0x96, 0xc4, 0xaa, 0x0d, 0x64, 0xaa, 0x96, 0x43,
-	0x2f, 0xea, 0xea, 0x1c, 0x67, 0x04, 0x8b, 0xc8, 0xa4, 0xe2, 0x75, 0x59, 0xa4, 0xbf, 0x11, 0xf8,
-	0x19, 0xb8, 0x53, 0xa3, 0xac, 0x61, 0xd9, 0xa6, 0xb1, 0xd6, 0xfc, 0xec, 0x6f, 0xe6, 0xbb, 0xc8,
-	0xfd, 0x9a, 0x1b, 0x5c, 0x58, 0xba, 0xeb, 0xf5, 0xbb, 0x10, 0x79, 0x3b, 0x96, 0x53, 0xcc, 0xbf,
-	0x9c, 0xfa, 0x75, 0x48, 0xf4, 0xc9, 0xc6, 0xc3, 0xdf, 0x9d, 0x21, 0x5b, 0xeb, 0x40, 0xce, 0x64,
-	0x6b, 0x87, 0xad, 0x3b, 0x42, 0x3c, 0x71, 0x16, 0x8e, 0xea, 0x86, 0x55, 0xd5, 0x4c, 0x1d, 0xe9,
-	0xbb, 0xde, 0x13, 0x89, 0xad, 0xae, 0x56, 0x4d, 0x5b, 0xfa, 0x71, 0x9c, 0xdf, 0x53, 0x97, 0x79,
-	0xf1, 0xce, 0x6e, 0x5a, 0x99, 0x4d, 0x0d, 0x6f, 0x84, 0x3b, 0x6e, 0xc7, 0xd1, 0x29, 0x46, 0x2f,
-	0xd3, 0x5b, 0x47, 0x27, 0xf1, 0x92, 0x93, 0xe5, 0x68, 0x16, 0xc1, 0x54, 0x81, 0xf1, 0xf9, 0x73,
-	0x41, 0x05, 0x63, 0x2f, 0x2b, 0x85, 0x8e, 0x56, 0xf8, 0x2c, 0x27, 0x4b, 0x62, 0xe1, 0x34, 0x72,
-	0x6d, 0x87, 0x91, 0x11, 0x57, 0x00, 0xea, 0x06, 0x56, 0xb7, 0xdb, 0xc5, 0xbc, 0x08, 0x44, 0x47,
-	0xea, 0x06, 0x66, 0x7b, 0x94, 0xb8, 0x06, 0x49, 0x7b, 0xd3, 0x44, 0xd6, 0x26, 0xa9, 0xe9, 0x2e,
-	0xf5, 0x44, 0x34, 0xea, 0x77, 0xb5, 0x08, 0x32, 0x1e, 0xd2, 0x7f, 0x04, 0x38, 0x17, 0xf8, 0x82,
-	0x6d, 0x5f, 0x59, 0x41, 0xb0, 0x7f, 0xc5, 0x42, 0xfc, 0xeb, 0x0e, 0xd9, 0x39, 0x3f, 0x15, 0xe0,
-	0xc1, 0x40, 0xf5, 0xf7, 0x9b, 0x30, 0x7c, 0x6e, 0x11, 0xf8, 0x6e, 0x0c, 0xa6, 0xc3, 0x1c, 0x80,
-	0xa5, 0xb8, 0x56, 0xc5, 0x42, 0xfa, 0xed, 0x87, 0xe0, 0xf6, 0x9c, 0xcb, 0xbe, 0x1f, 0x83, 0xf3,
-	0x7b, 0x38, 0xc1, 0x97, 0x00, 0x85, 0xdf, 0xc5, 0xbc, 0xa1, 0x9a, 0x79, 0x7d, 0x0f, 0x49, 0xd3,
-	0x0a, 0x00, 0x46, 0xdb, 0x6e, 0x78, 0x8a, 0x98, 0x1f, 0x8e, 0x60, 0xb4, 0xbd, 0xea, 0x9e, 0x83,
-	0x3a, 0x5e, 0x8d, 0xc4, 0xa3, 0xbf, 0x1a, 0x11, 0xbf, 0x01, 0x47, 0x18, 0xc9, 0x75, 0x84, 0x54,
-	0x13, 0x6d, 0x21, 0xdc, 0x7a, 0xc5, 0xb6, 0x7f, 0xc2, 0x77, 0x51, 0x52, 0x4b, 0x08, 0x29, 0x8c,
-	0x90, 0xf4, 0x6e, 0x0c, 0x1e, 0xe8, 0x82, 0x5f, 0x7a, 0xdd, 0x7d, 0x4e, 0xc1, 0x36, 0xa4, 0xff,
-	0xe3, 0xd9, 0x03, 0x9e, 0x6f, 0xc6, 0x78, 0x9d, 0xb4, 0xdc, 0xd9, 0x91, 0x35, 0x8d, 0x46, 0x23,
-	0xdc, 0x27, 0xaf, 0xc1, 0xa8, 0xb3, 0x65, 0xba, 0x22, 0xc5, 0x0e, 0xaa, 0x2b, 0xa9, 0xe9, 0x9c,
-	0xa9, 0x43, 0xd2, 0x31, 0x8b, 0x4b, 0xf2, 0xc0, 0xf0, 0x61, 0xb4, 0xed, 0x21, 0xa9, 0x9b, 0x46,
-	0x43, 0x8d, 0xf8, 0xb2, 0x08, 0x1c, 0x22, 0x69, 0x56, 0x37, 0x7f, 0xc3, 0xbd, 0x50, 0x63, 0xf5,
-	0x8f, 0x52, 0x73, 0x8d, 0x67, 0x46, 0xab, 0x06, 0xd6, 0xc9, 0x76, 0xa1, 0x81, 0x70, 0x38, 0x72,
-	0xfb, 0x8f, 0x5e, 0x53, 0x90, 0xdc, 0xa6, 0xc4, 0x55, 0x84, 0x75, 0x36, 0x8d, 0xdf, 0xba, 0x8f,
-	0xb3, 0x76, 0x19, 0xeb, 0x74, 0x7c, 0x97, 0x8c, 0xf7, 0xa5, 0x70, 0x91, 0x33, 0x35, 0x62, 0xf5,
-	0x5b, 0xe4, 0xc0, 0xea, 0x80, 0xf4, 0xa6, 0xc0, 0x6b, 0xa5, 0xee, 0xf3, 0xa7, 0xcf, 0x01, 0x78,
-	0x2f, 0xef, 0x21, 0xf3, 0xed, 0x43, 0xef, 0x0d, 0x77, 0xf7, 0x60, 0x07, 0xd4, 0xa2, 0x76, 0x93,
-	0x34, 0xed, 0x25, 0xcd, 0x08, 0x2f, 0x2f, 0x77, 0x7f, 0xdd, 0xe4, 0x16, 0x2c, 0xe3, 0x1d, 0x05,
-	0x4b, 0xdf, 0xcd, 0xe2, 0x40, 0xef, 0x37, 0x8b, 0xed, 0x07, 0x5d, 0x83, 0x7d, 0x79, 0xd0, 0x25,
-	0x3e, 0xd3, 0x3a, 0x85, 0x24, 0xa8, 0x14, 0x53, 0x3e, 0x29, 0xfc, 0x38, 0x34, 0x4d, 0xdf, 0x39,
-	0x44, 0xfa, 0x99, 0x9b, 0x7a, 0x7b, 0xea, 0x72, 0x4b, 0xc4, 0x5c, 0x47, 0x86, 0x8d, 0xf4, 0x3c,
-	0x61, 0x0d, 0xf9, 0x5d, 0x4f, 0x8c, 0x77, 0x23, 0x88, 0x1a, 0xa4, 0xba, 0xe9, 0x22, 0x48, 0x3f,
-	0xfa, 0xf8, 0x14, 0xe7, 0x4f, 0x02, 0x3c, 0xd4, 0x55, 0xca, 0xd6, 0x3d, 0x84, 0x41, 0x70, 0x4f,
-	0xc6, 0x0e, 0x10, 0xf5, 0x2c, 0x8c, 0xf1, 0xbb, 0x15, 0xaf, 0x5b, 0x8d, 0x9a, 0x1e, 0xf5, 0xfb,
-	0xf6, 0xfc, 0x52, 0xfa, 0xad, 0xc0, 0x6f, 0x9d, 0x28, 0x61, 0x79, 0xa7, 0x61, 0x98, 0x07, 0x71,
-	0xd0, 0x4e, 0x37, 0x8c, 0xf7, 0xee, 0x86, 0x8f, 0xb7, 0xbc, 0x86, 0xf9, 0xee, 0x59, 0xdf, 0x24,
-	0xaf, 0x58, 0x3e, 0x77, 0x79, 0x5b, 0xe0, 0x15, 0x43, 0xd9, 0x81, 0x8d, 0x3e, 0x73, 0x67, 0xef,
-	0xe7, 0xcc, 0x9b, 0x4b, 0x26, 0x79, 0x11, 0xe1, 0xfe, 0x2e, 0xf3, 0xfb, 0xe0, 0xb0, 0xc9, 0xc9,
-	0xab, 0x96, 0xf1, 0x22, 0xe2, 0x4f, 0xdb, 0xc7, 0xdc, 0xc6, 0x92, 0xf1, 0x62, 0xb7, 0xbf, 0xa2,
-	0x3c, 0x01, 0x09, 0xfa, 0x17, 0x4b, 0xee, 0xc5, 0x00, 0xff, 0x9a, 0x5e, 0x83, 0x91, 0x16, 0x28,
-	0xa2, 0x04, 0x13, 0xe9, 0x4c, 0xb9, 0xa0, 0xa8, 0xe5, 0xeb, 0x45, 0x59, 0xcd, 0xe5, 0x97, 0x64,
-	0x45, 0x56, 0xd4, 0x4a, 0xbe, 0x54, 0x94, 0x33, 0xb9, 0xa5, 0x9c, 0x9c, 0x4d, 0x1e, 0x12, 0x4f,
-	0xc2, 0x71, 0xcf, 0x98, 0xa5, 0x82, 0x22, 0x67, 0xd2, 0xa5, 0xb2, 0xac, 0x24, 0x05, 0xf1, 0x04,
-	0x88, 0x9e, 0x2e, 0x45, 0x2e, 0x56, 0x9c, 0xf6, 0xd8, 0xf4, 0xcf, 0xe3, 0x70, 0xb2, 0xeb, 0xd2,
-	0x13, 0x1f, 0x86, 0x29, 0x45, 0x5e, 0x4d, 0x2b, 0x59, 0xb5, 0x98, 0xbe, 0x5e, 0xa8, 0x94, 0xd5,
-	0xa5, 0x74, 0x6e, 0xb9, 0xa2, 0x38, 0x04, 0xd2, 0xa5, 0x42, 0xde, 0xc7, 0x7e, 0x1e, 0x66, 0x42,
-	0x47, 0xf3, 0xce, 0x4c, 0x21, 0xbf, 0x22, 0x2b, 0xa5, 0x5c, 0x21, 0x9f, 0x14, 0xf6, 0xe4, 0x70,
-	0xb5, 0x90, 0xad, 0x2c, 0xcb, 0x6a, 0x49, 0xce, 0x67, 0x93, 0x31, 0x71, 0x1a, 0xce, 0x85, 0x8e,
-	0x4e, 0x67, 0xb3, 0x6a, 0xa9, 0x9c, 0x7e, 0x56, 0x4e, 0xc6, 0xc5, 0x8b, 0xb0, 0x10, 0x3a, 0x36,
-	0x97, 0x5f, 0x49, 0x2f, 0xe7, 0x5a, 0xbd, 0xe9, 0x6c, 0x56, 0x91, 0x4b, 0xa5, 0xe4, 0x80, 0xb8,
-	0x00, 0xb3, 0xa1, 0x13, 0x57, 0x0b, 0xca, 0xb3, 0xb2, 0xe2, 0x98, 0xa0, 0xa0, 0x2e, 0x17, 0x0a,
-	0xcf, 0x56, 0x8a, 0xc9, 0x41, 0xf1, 0x3c, 0x3c, 0x18, 0x2e, 0x59, 0x26, 0x53, 0xa8, 0xe4, 0xcb,
-	0x4c, 0x91, 0x84, 0x38, 0x07, 0x0f, 0x87, 0x0e, 0xcf, 0xcb, 0x97, 0xd3, 0xe5, 0xdc, 0x8a, 0xcc,
-	0x31, 0x4b, 0x0e, 0x4d, 0xff, 0x2a, 0x0e, 0x77, 0x77, 0xb9, 0xa9, 0x71, 0x60, 0x29, 0x17, 0x8a,
-	0xb9, 0x8c, 0xa3, 0x7b, 0xb9, 0x52, 0x52, 0x33, 0x57, 0xd2, 0xf9, 0xcb, 0x5d, 0x8c, 0xb4, 0x00,
-	0xb3, 0x21, 0x63, 0x57, 0xe5, 0xdc, 0xe5, 0x2b, 0x65, 0x75, 0x51, 0x5e, 0x2e, 0xac, 0xaa, 0x57,
-	0x73, 0xf9, 0xdc, 0xd5, 0xca, 0xd5, 0xa4, 0xe0, 0x58, 0x36, 0x64, 0x92, 0x22, 0xa7, 0x33, 0xe5,
-	0xdc, 0x4a, 0xba, 0x9c, 0x2b, 0xe4, 0xa9, 0x22, 0xb2, 0x63, 0xab, 0x8b, 0xb0, 0x10, 0x32, 0x47,
-	0x5e, 0xc9, 0x65, 0xca, 0x72, 0x56, 0x5d, 0xbc, 0xae, 0x5e, 0xc9, 0x5d, 0xbe, 0x22, 0x2b, 0x9c,
-	0x75, 0x32, 0xbe, 0x87, 0x84, 0x9c, 0x15, 0x9b, 0xba, 0x54, 0xc9, 0x67, 0x73, 0xf9, 0xcb, 0xc9,
-	0x81, 0x3d, 0x20, 0x68, 0x49, 0x28, 0x67, 0x93, 0x83, 0xe2, 0x05, 0x38, 0xdf, 0xab, 0x36, 0xb2,
-	0xa2, 0x14, 0x94, 0x64, 0x42, 0xfc, 0x2a, 0xcc, 0xf7, 0xa6, 0x8c, 0x7c, 0xad, 0x92, 0x5e, 0x76,
-	0x75, 0x19, 0x9a, 0x7e, 0x4b, 0x00, 0x71, 0x77, 0x8c, 0x12, 0xbf, 0x02, 0x93, 0xf9, 0x42, 0x3e,
-	0x23, 0xab, 0xf2, 0x73, 0xc5, 0x9c, 0x22, 0x67, 0x83, 0x4d, 0xf5, 0x00, 0xdc, 0x17, 0x38, 0xca,
-	0xc3, 0x2e, 0x93, 0x2e, 0x26, 0x05, 0xf1, 0x1c, 0x48, 0x81, 0x03, 0x8b, 0x4a, 0x25, 0xcf, 0xc6,
-	0xa5, 0x2f, 0xcb, 0xc9, 0x98, 0x78, 0x3f, 0x9c, 0x0d, 0x1c, 0x97, 0x59, 0x2e, 0x94, 0x64, 0xd7,
-	0x72, 0xf1, 0x45, 0xe5, 0x9d, 0x0f, 0x26, 0x84, 0xf7, 0x3e, 0x98, 0x10, 0xfe, 0xfe, 0xc1, 0x84,
-	0xf0, 0xea, 0x87, 0x13, 0x87, 0xde, 0xfb, 0x70, 0xe2, 0xd0, 0x5f, 0x3f, 0x9c, 0x38, 0xf4, 0xfc,
-	0x63, 0x3d, 0xee, 0xfe, 0x3b, 0xb3, 0xed, 0x7f, 0xa8, 0xe0, 0x84, 0x7c, 0x6b, 0x2d, 0x41, 0xff,
-	0x6f, 0xc2, 0xc2, 0xff, 0x02, 0x00, 0x00, 0xff, 0xff, 0x8e, 0x1e, 0x1c, 0x0b, 0x3a, 0x42, 0x00,
-	0x00,
+	// 3804 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xec, 0x5c, 0x4f, 0x6c, 0x1b, 0xd9,
+	0x79, 0xf7, 0x90, 0x22, 0x25, 0x7d, 0xb2, 0x65, 0x7a, 0xec, 0xf5, 0xd2, 0xbb, 0xb1, 0x6c, 0x8f,
+	0x77, 0x6d, 0x59, 0xbb, 0x96, 0xbc, 0x72, 0x12, 0x67, 0x93, 0xac, 0x37, 0x23, 0x72, 0x64, 0xb3,
+	0x2b, 0x71, 0xe8, 0x21, 0x29, 0xad, 0x93, 0x36, 0xd3, 0x11, 0xe7, 0x59, 0x9a, 0x98, 0x9c, 0x61,
+	0x67, 0x86, 0x92, 0xbc, 0xa7, 0xa2, 0x05, 0x76, 0xd3, 0x5b, 0x80, 0x5e, 0x9a, 0x4b, 0xd1, 0x53,
+	0xd1, 0x20, 0x97, 0x4d, 0x9a, 0x02, 0xbd, 0xb4, 0x01, 0x0a, 0x14, 0xc8, 0xa1, 0x41, 0x83, 0x9e,
+	0x8a, 0x1e, 0x82, 0x74, 0x37, 0x40, 0x82, 0xa2, 0xc7, 0xb6, 0x87, 0xa2, 0x68, 0x8a, 0xf7, 0x8f,
+	0x9c, 0x19, 0xcd, 0x50, 0x94, 0x86, 0xf6, 0xba, 0x9b, 0x5c, 0x0c, 0xcf, 0x7b, 0xdf, 0xfb, 0xfe,
+	0xfc, 0xde, 0xfb, 0xbe, 0xf7, 0xbd, 0xf7, 0x3e, 0x0a, 0x5e, 0x42, 0x1d, 0xcb, 0xf3, 0x2c, 0xc7,
+	0xf6, 0x96, 0x76, 0xdf, 0xb8, 0xb5, 0x84, 0x76, 0x91, 0xed, 0x7b, 0x8b, 0x5d, 0xd7, 0xf1, 0x1d,
+	0xf1, 0x54, 0xbf, 0x6f, 0x71, 0xf7, 0x8d, 0x5b, 0x2f, 0x9d, 0x31, 0x3a, 0x96, 0xed, 0x2c, 0x91,
+	0x7f, 0x29, 0xc5, 0x4b, 0x17, 0x5a, 0x8e, 0xd7, 0x71, 0x3c, 0x9d, 0x7c, 0x2d, 0xd1, 0x0f, 0xd6,
+	0x75, 0x29, 0xcc, 0xd8, 0xb2, 0xbb, 0x3d, 0x7f, 0xcf, 0x71, 0x1f, 0x23, 0x97, 0x8f, 0x0d, 0x13,
+	0xf8, 0x4e, 0xd7, 0x6a, 0xb1, 0xae, 0x62, 0xa0, 0xeb, 0xf6, 0x92, 0xed, 0xd8, 0x2d, 0x14, 0xc3,
+	0xf5, 0xf6, 0xd2, 0xae, 0xd1, 0xee, 0x21, 0x7d, 0xab, 0x67, 0x9b, 0x6d, 0x14, 0xc3, 0xf5, 0xcd,
+	0xa5, 0xae, 0xe1, 0x1a, 0x1d, 0xae, 0xd1, 0xb9, 0x6d, 0x67, 0xdb, 0xa1, 0x9a, 0xe2, 0xff, 0xd1,
+	0x56, 0xe9, 0x5b, 0x19, 0x98, 0x55, 0xb0, 0xd5, 0xf5, 0x96, 0xe3, 0x22, 0xaf, 0x8e, 0x7c, 0xf1,
+	0x0e, 0x80, 0xd1, 0xf2, 0x1d, 0x57, 0xf7, 0x9f, 0x74, 0x51, 0x51, 0xb8, 0x2c, 0xcc, 0xcf, 0x2e,
+	0x17, 0x17, 0x43, 0x60, 0x2c, 0xca, 0x98, 0xa0, 0xf1, 0xa4, 0x8b, 0xb4, 0x69, 0x83, 0xff, 0x57,
+	0xbc, 0x00, 0x53, 0xc4, 0x0c, 0xdd, 0x32, 0x8b, 0x99, 0xcb, 0xc2, 0xfc, 0x84, 0x36, 0x49, 0xbe,
+	0x2b, 0xa6, 0xf8, 0x2a, 0x9c, 0xdc, 0x6a, 0x3b, 0xad, 0xc7, 0xfa, 0x0e, 0xb2, 0xb6, 0x77, 0xfc,
+	0x62, 0xf6, 0xb2, 0x30, 0x9f, 0x5d, 0xc9, 0x14, 0x05, 0x6d, 0x86, 0xb4, 0xdf, 0x27, 0xcd, 0xe2,
+	0x67, 0x60, 0xda, 0x30, 0x4d, 0x17, 0x79, 0x1e, 0xf2, 0x8a, 0x13, 0x97, 0xb3, 0xf3, 0xd3, 0xda,
+	0xa0, 0x41, 0x54, 0x21, 0xef, 0x11, 0x2d, 0x8b, 0x39, 0xdc, 0xb5, 0x72, 0xe7, 0x47, 0x3f, 0xbd,
+	0x74, 0xe2, 0x5f, 0x7e, 0x7a, 0x69, 0x69, 0xdb, 0xf2, 0x77, 0x7a, 0x5b, 0x8b, 0x2d, 0xa7, 0xb3,
+	0x64, 0xb4, 0xdb, 0x8e, 0x6b, 0xdc, 0xb4, 0x11, 0x41, 0x9b, 0x7f, 0xb6, 0x76, 0x0c, 0xcb, 0x5e,
+	0xea, 0x18, 0xfe, 0xce, 0x62, 0x19, 0xb5, 0x34, 0xc6, 0x46, 0x3c, 0x07, 0x39, 0x82, 0x6e, 0x31,
+	0x8f, 0xd5, 0xd1, 0xe8, 0x87, 0xf4, 0xc3, 0x0c, 0x9c, 0x25, 0x90, 0x68, 0x68, 0xcf, 0x70, 0x4d,
+	0x8c, 0x89, 0xdf, 0x46, 0xe6, 0xf3, 0x8b, 0xcb, 0x03, 0x98, 0x74, 0xa9, 0xaa, 0x69, 0x81, 0xe1,
+	0x7c, 0xc4, 0x6b, 0x70, 0x3a, 0xa8, 0x97, 0xee, 0xef, 0x33, 0x8c, 0x4e, 0x05, 0xd4, 0x6a, 0xec,
+	0x0f, 0x10, 0x9c, 0x0c, 0x22, 0xf8, 0x4b, 0x81, 0x21, 0x58, 0xa5, 0xd2, 0xd6, 0x1c, 0x8f, 0xac,
+	0xac, 0x20, 0x10, 0xc2, 0x70, 0x20, 0x32, 0xf1, 0x40, 0x7c, 0x05, 0x4e, 0x06, 0x57, 0x3d, 0xc1,
+	0x6b, 0x66, 0xf9, 0x42, 0x70, 0x16, 0x6e, 0x2f, 0x6e, 0x60, 0x8a, 0x15, 0x42, 0x40, 0x39, 0xec,
+	0x0e, 0x1a, 0x06, 0x1a, 0x4f, 0x04, 0x34, 0x16, 0xef, 0x40, 0x9e, 0x71, 0xcc, 0x11, 0x8e, 0x97,
+	0x22, 0xf3, 0x4a, 0xac, 0x09, 0xf0, 0xd5, 0x18, 0xb9, 0xf4, 0x1f, 0x93, 0x50, 0x88, 0x76, 0x8a,
+	0x17, 0x01, 0xd0, 0xbe, 0xef, 0x1a, 0xba, 0x69, 0xf8, 0x06, 0xb1, 0xf4, 0xa4, 0x36, 0x4d, 0x5a,
+	0xca, 0x86, 0x6f, 0x88, 0x5f, 0x87, 0xd9, 0x96, 0xd3, 0xd9, 0xb2, 0x6c, 0x64, 0xea, 0x44, 0x35,
+	0x62, 0x6d, 0x8a, 0x69, 0x3b, 0xc5, 0xd9, 0x11, 0x25, 0xc4, 0x77, 0x61, 0xc6, 0x36, 0xac, 0x5d,
+	0xc4, 0x98, 0x67, 0xd3, 0x31, 0x07, 0xc2, 0x8b, 0x72, 0x7e, 0x0d, 0xce, 0x58, 0xf6, 0x23, 0xe4,
+	0x22, 0x57, 0x8f, 0xae, 0xc7, 0x02, 0xeb, 0x90, 0xfb, 0xcb, 0xf2, 0x0d, 0x38, 0xf7, 0xc8, 0x71,
+	0x51, 0xcb, 0xf0, 0xfc, 0x10, 0x3d, 0x59, 0xa3, 0xda, 0xd9, 0x41, 0xdf, 0x60, 0xc8, 0xd7, 0x61,
+	0x96, 0xf3, 0x27, 0xba, 0x7b, 0xc5, 0x7c, 0xba, 0x05, 0x7d, 0x8a, 0xb1, 0x23, 0xea, 0x7b, 0xa2,
+	0x09, 0x67, 0x02, 0x2a, 0x31, 0x11, 0x93, 0xe9, 0x44, 0x14, 0x06, 0x1c, 0x99, 0x94, 0x36, 0x9c,
+	0x77, 0x6c, 0xa4, 0x3b, 0x3d, 0x5f, 0x8f, 0x58, 0x33, 0x95, 0x4e, 0xd4, 0x59, 0xc7, 0x46, 0x6a,
+	0xcf, 0xaf, 0x84, 0x6c, 0x72, 0xe1, 0x02, 0x97, 0x76, 0xd0, 0xb6, 0xe9, 0x74, 0x02, 0xcf, 0x53,
+	0x81, 0xab, 0x51, 0x0b, 0xbb, 0x50, 0xc4, 0x32, 0x2d, 0x3b, 0x46, 0x24, 0xa4, 0x13, 0xf9, 0x82,
+	0x63, 0xa3, 0x8a, 0x7d, 0x40, 0xe2, 0xfb, 0x02, 0x5c, 0x89, 0x82, 0x7a, 0x50, 0xf6, 0x0c, 0x91,
+	0xfd, 0x65, 0x26, 0xfb, 0xb3, 0x47, 0x94, 0x2d, 0xbb, 0xae, 0xf1, 0x44, 0xbb, 0x18, 0x02, 0x39,
+	0xaa, 0xc8, 0x17, 0x27, 0x7e, 0xf9, 0x67, 0x97, 0x04, 0xe9, 0x9b, 0xd3, 0xf0, 0x72, 0x30, 0xc2,
+	0x51, 0x6a, 0xbb, 0xc5, 0x23, 0xc0, 0x90, 0x48, 0xd7, 0x0f, 0x40, 0x99, 0x60, 0x00, 0xba, 0x04,
+	0x33, 0x6d, 0x63, 0x0b, 0xb5, 0x75, 0xdb, 0xe8, 0x20, 0xaf, 0x98, 0x25, 0x3e, 0x02, 0xa4, 0xa9,
+	0x8a, 0x5b, 0x9e, 0xba, 0xeb, 0xb5, 0x0e, 0x04, 0xa5, 0x3c, 0x89, 0x1b, 0xe9, 0xc0, 0x8c, 0x44,
+	0xa6, 0xdf, 0x09, 0x47, 0xa6, 0xc9, 0x31, 0x48, 0x08, 0x86, 0x27, 0xf3, 0x40, 0xf8, 0x98, 0x22,
+	0x12, 0xde, 0x62, 0x12, 0x3e, 0x77, 0x44, 0x09, 0xeb, 0x86, 0xef, 0x5a, 0xfb, 0xd1, 0x20, 0xf2,
+	0x8d, 0xb8, 0x20, 0x32, 0x3d, 0x0e, 0x41, 0x07, 0x43, 0x89, 0x9b, 0x18, 0x4a, 0x60, 0x1c, 0x02,
+	0x63, 0x03, 0xca, 0xfe, 0xb0, 0x80, 0x32, 0x33, 0x0e, 0xb1, 0x49, 0x61, 0x65, 0x77, 0x48, 0x58,
+	0x39, 0x39, 0x0e, 0xc1, 0x09, 0xc1, 0xe5, 0x83, 0x91, 0x82, 0xcb, 0x29, 0x12, 0x5c, 0x52, 0x6a,
+	0x30, 0x3c, 0xba, 0x60, 0x2f, 0x77, 0x7a, 0x7e, 0xdb, 0x42, 0xae, 0xee, 0x22, 0xcf, 0xf2, 0x7c,
+	0xc3, 0xf6, 0x8b, 0xb3, 0x97, 0x85, 0xf9, 0x29, 0xad, 0xc0, 0x3a, 0x34, 0xde, 0xce, 0x42, 0xd1,
+	0x7f, 0x66, 0xe0, 0x02, 0x09, 0x45, 0x15, 0xdb, 0x43, 0x2e, 0xe7, 0x5c, 0x33, 0x9e, 0xb4, 0x1d,
+	0xc3, 0x14, 0x8b, 0x30, 0xc9, 0x2c, 0x22, 0x71, 0x68, 0x5a, 0xe3, 0x9f, 0x09, 0x71, 0x28, 0x18,
+	0xb8, 0xb2, 0xe1, 0xc0, 0xf5, 0x10, 0x72, 0xd4, 0x6d, 0x27, 0xc8, 0x54, 0x94, 0x18, 0x10, 0x5f,
+	0x3a, 0x0a, 0x10, 0x2b, 0x4e, 0xcf, 0x36, 0x91, 0xa9, 0xec, 0x77, 0x3f, 0x7b, 0x0b, 0x47, 0x7b,
+	0xca, 0x31, 0x92, 0x30, 0xe5, 0xa2, 0x09, 0xd3, 0x17, 0x20, 0x1f, 0x48, 0x07, 0x66, 0x96, 0x2f,
+	0x47, 0xb2, 0xb3, 0x0a, 0x3e, 0x5d, 0xad, 0xe1, 0x58, 0xc9, 0x02, 0x8d, 0xc6, 0xe8, 0xc5, 0x3a,
+	0x9c, 0x31, 0x4c, 0x46, 0x8b, 0xa7, 0xb7, 0xe5, 0x74, 0x68, 0xd8, 0x99, 0x5d, 0xbe, 0x16, 0x61,
+	0xc2, 0x10, 0x93, 0x39, 0xb9, 0x4a, 0xa9, 0xb5, 0x82, 0x11, 0x69, 0x61, 0xb8, 0xff, 0x57, 0x06,
+	0x3e, 0x13, 0xc0, 0x7d, 0x30, 0x95, 0x1c, 0xfa, 0x39, 0x80, 0xc1, 0x22, 0x62, 0xe8, 0x07, 0x5a,
+	0x8e, 0x3e, 0x01, 0x47, 0xda, 0x02, 0x0e, 0xa6, 0x52, 0xb9, 0xb1, 0xa6, 0x52, 0xe1, 0x29, 0xcb,
+	0x47, 0xa7, 0xec, 0x29, 0x02, 0xff, 0x1d, 0x01, 0x24, 0x06, 0x3c, 0xdb, 0x74, 0x95, 0x5d, 0xab,
+	0xe5, 0x23, 0x73, 0xd5, 0x75, 0x3a, 0x72, 0xcb, 0xb7, 0x76, 0xd1, 0x21, 0x87, 0x8d, 0x78, 0xe4,
+	0xaf, 0xc3, 0x69, 0x44, 0x19, 0xf1, 0x20, 0x40, 0x53, 0x67, 0x6d, 0x96, 0x35, 0x33, 0xd7, 0x12,
+	0x6f, 0x40, 0x81, 0xb4, 0x58, 0xf6, 0x76, 0x9f, 0x92, 0xf8, 0x84, 0x76, 0x9a, 0xb7, 0x33, 0x52,
+	0xe9, 0x07, 0x02, 0x5c, 0x21, 0xba, 0xf2, 0xe5, 0x31, 0x1e, 0x55, 0x6f, 0x82, 0xc8, 0x55, 0x0d,
+	0x2c, 0x31, 0xaa, 0xed, 0x19, 0xd6, 0x33, 0x58, 0x90, 0xe2, 0x12, 0x9c, 0xed, 0x2b, 0x1c, 0xa0,
+	0xa7, 0x3a, 0x8b, 0xbc, 0x6b, 0x30, 0x40, 0x92, 0xd9, 0xf9, 0xad, 0xe4, 0x22, 0xc3, 0x47, 0x55,
+	0xb4, 0xd7, 0xc0, 0xea, 0x88, 0x0b, 0x90, 0x23, 0x7a, 0x11, 0x25, 0x67, 0x96, 0xcf, 0x45, 0x26,
+	0x92, 0x10, 0x69, 0x94, 0x44, 0xfa, 0x2a, 0x9c, 0x21, 0x2c, 0x48, 0x63, 0xb3, 0x6b, 0x1a, 0x3e,
+	0x32, 0x87, 0x19, 0xda, 0xe7, 0x9d, 0x39, 0x9c, 0xf7, 0xaf, 0x04, 0x38, 0x45, 0x98, 0xcb, 0xa6,
+	0x59, 0xf7, 0x8d, 0xc7, 0x43, 0xf3, 0xad, 0x22, 0x3e, 0x1d, 0x77, 0x7b, 0xd8, 0xe0, 0x0c, 0x8d,
+	0x80, 0xec, 0x13, 0x9f, 0xaa, 0x4d, 0xd4, 0x46, 0xdb, 0x86, 0xef, 0x70, 0xf0, 0x06, 0x0d, 0xe2,
+	0x7d, 0xc8, 0x1b, 0x1d, 0xa7, 0x67, 0xfb, 0x2c, 0xde, 0xdd, 0x62, 0x8e, 0xf3, 0x02, 0xbd, 0xe7,
+	0xf1, 0xcc, 0xc7, 0x8b, 0x96, 0x43, 0xdd, 0xa3, 0x62, 0xfb, 0xff, 0xf4, 0x83, 0x9b, 0xc0, 0x2e,
+	0x80, 0x2a, 0xb6, 0xff, 0x17, 0xbf, 0xf8, 0x70, 0x41, 0xd0, 0xd8, 0x78, 0xf1, 0x01, 0xcc, 0x50,
+	0xe5, 0x3c, 0xac, 0x2b, 0x09, 0x6f, 0xc7, 0x61, 0x07, 0x84, 0x09, 0xb1, 0x57, 0xfa, 0x83, 0x0c,
+	0x3b, 0x76, 0x6a, 0xa8, 0xe3, 0xec, 0xa2, 0x5f, 0x4f, 0x10, 0x7e, 0x2e, 0x40, 0x91, 0x81, 0xf0,
+	0x7b, 0x3d, 0xe4, 0xf9, 0xa4, 0x95, 0x00, 0x62, 0xb4, 0x9f, 0x6f, 0x30, 0x5e, 0x83, 0x33, 0x2d,
+	0xa7, 0xd3, 0x6d, 0x23, 0x1f, 0x87, 0x47, 0x76, 0xe5, 0x91, 0x23, 0x1e, 0x5e, 0x18, 0x74, 0xd0,
+	0x3b, 0x0f, 0xa9, 0x0d, 0x2f, 0x52, 0x67, 0x34, 0xec, 0x16, 0x6a, 0x3f, 0x65, 0x23, 0xa5, 0x6f,
+	0x0f, 0x40, 0x25, 0xe4, 0x44, 0xde, 0x08, 0xfe, 0x9b, 0x2c, 0x6f, 0x00, 0x5b, 0x36, 0x1d, 0x6c,
+	0xd2, 0xdf, 0x0e, 0x74, 0xdb, 0x33, 0x5c, 0xb3, 0x4c, 0x95, 0x7e, 0x7a, 0xab, 0x5f, 0x8d, 0x4c,
+	0xf8, 0xf1, 0x2f, 0x1c, 0x99, 0x01, 0xff, 0x2d, 0x84, 0x72, 0x35, 0x06, 0x31, 0x4f, 0x18, 0x8e,
+	0xbc, 0x0d, 0x04, 0xec, 0xca, 0x86, 0xed, 0x3a, 0xee, 0x7d, 0x56, 0xfc, 0xbe, 0x9d, 0x4f, 0xb7,
+	0x6f, 0xff, 0xd6, 0xc4, 0xd4, 0x44, 0x21, 0x27, 0x7d, 0x57, 0x80, 0x57, 0x82, 0x2b, 0x6b, 0xcd,
+	0xf1, 0xbc, 0xb1, 0xef, 0xdc, 0x61, 0x3c, 0xf8, 0xce, 0xcd, 0x24, 0x86, 0x76, 0x6e, 0x4e, 0x19,
+	0xd9, 0xb9, 0x19, 0xa9, 0xf4, 0x0d, 0xb8, 0x18, 0x72, 0x83, 0xde, 0x16, 0x33, 0x4a, 0x43, 0xbe,
+	0xe5, 0xa2, 0x71, 0xce, 0x96, 0xd4, 0x82, 0xf3, 0x41, 0x59, 0x1a, 0xda, 0xb6, 0xf0, 0x36, 0x7c,
+	0x5c, 0x87, 0x3b, 0x07, 0x39, 0x67, 0xcf, 0xee, 0x8b, 0xa1, 0x1f, 0xd2, 0xef, 0xc2, 0x0b, 0x44,
+	0xc8, 0x26, 0x79, 0x85, 0x18, 0x4d, 0xc6, 0x79, 0xc8, 0xd3, 0x47, 0x0b, 0x26, 0x82, 0x7d, 0x25,
+	0x48, 0xf8, 0x63, 0x81, 0x89, 0xa8, 0x3a, 0x26, 0x52, 0x71, 0x13, 0x8f, 0x1b, 0x57, 0xe0, 0xa4,
+	0xed, 0x98, 0x88, 0xa7, 0xad, 0x2c, 0x19, 0x9e, 0xc1, 0x6d, 0x2c, 0x63, 0x15, 0x5f, 0x86, 0x69,
+	0xa7, 0x6d, 0xea, 0x94, 0x2d, 0x95, 0x36, 0xe5, 0xb4, 0x4d, 0xc2, 0x06, 0x77, 0xda, 0x68, 0x4f,
+	0x0f, 0xca, 0x9c, 0xb2, 0xd1, 0x1e, 0xed, 0xbc, 0x08, 0x60, 0x79, 0xa1, 0xe9, 0x9c, 0xd2, 0xa6,
+	0x2d, 0x8f, 0x4f, 0xa4, 0x1a, 0x8e, 0x67, 0x4d, 0xdb, 0x4d, 0x07, 0xaf, 0xb4, 0xc6, 0xe2, 0x31,
+	0x05, 0x72, 0x54, 0x7e, 0x09, 0x50, 0x4a, 0x7f, 0xc2, 0x1f, 0x60, 0x56, 0x7b, 0xb6, 0x49, 0xd3,
+	0xac, 0xe1, 0x5c, 0x1e, 0xe1, 0x13, 0x54, 0x9f, 0x0b, 0xfd, 0x1a, 0x5f, 0x8c, 0xc5, 0xfb, 0x34,
+	0x86, 0xda, 0x45, 0xbb, 0xc8, 0xee, 0x9f, 0xf5, 0x8e, 0xb1, 0x4f, 0xdb, 0x68, 0x4f, 0xa3, 0x3c,
+	0xc4, 0xcf, 0x43, 0xde, 0x73, 0x7a, 0x6e, 0x8b, 0x06, 0xa3, 0xd9, 0xe5, 0xb9, 0xb8, 0xdc, 0x0e,
+	0x9b, 0x5f, 0x27, 0x54, 0x1a, 0xa3, 0x96, 0xee, 0x32, 0x64, 0x6a, 0xe4, 0x19, 0x0b, 0x47, 0x86,
+	0xd7, 0x21, 0x4f, 0xdf, 0xb4, 0xe2, 0x32, 0xd0, 0x37, 0x17, 0x29, 0xa1, 0xc6, 0x68, 0xa4, 0x5b,
+	0x6c, 0xe6, 0x37, 0x77, 0x2c, 0x1f, 0xb5, 0x2d, 0xcf, 0xc7, 0xa1, 0xca, 0x96, 0x4d, 0x13, 0x11,
+	0x17, 0xc5, 0x61, 0xca, 0x66, 0x4b, 0x91, 0x7e, 0x48, 0xcb, 0xf0, 0x52, 0xcc, 0x08, 0x9a, 0x63,
+	0x25, 0x8d, 0xf9, 0x1c, 0x0b, 0xe9, 0xf7, 0xda, 0xce, 0x96, 0xd1, 0x0e, 0x8c, 0xc4, 0x62, 0x8a,
+	0x30, 0x19, 0x5e, 0xf3, 0xfc, 0x53, 0xba, 0xc3, 0x2e, 0x10, 0x23, 0xc3, 0xb8, 0xac, 0xe4, 0x81,
+	0x5f, 0x82, 0x4b, 0xc1, 0x81, 0x64, 0x15, 0x8d, 0x2c, 0xf5, 0x2d, 0x76, 0x1c, 0x89, 0x1d, 0x7c,
+	0xb8, 0xec, 0x2f, 0xc3, 0xe5, 0xc0, 0x70, 0xe6, 0x51, 0x23, 0x0b, 0xbf, 0xcb, 0xce, 0x6d, 0xf1,
+	0xa3, 0x0f, 0x97, 0xfe, 0x45, 0x98, 0x0b, 0x8c, 0x27, 0x53, 0x33, 0xb2, 0xec, 0xb0, 0xe6, 0xe1,
+	0xb1, 0x87, 0x4b, 0x7e, 0x8b, 0x8d, 0x26, 0x2b, 0x35, 0x82, 0x9a, 0x62, 0x1b, 0x5b, 0xed, 0xa1,
+	0xbe, 0x2f, 0xdd, 0x65, 0xa8, 0xc7, 0x0d, 0x2f, 0x5b, 0xde, 0xd1, 0xc6, 0x47, 0x71, 0x1b, 0x41,
+	0xfe, 0xdb, 0x0c, 0xf8, 0xd8, 0xf1, 0xa3, 0x28, 0xc0, 0xd7, 0x1c, 0x61, 0x40, 0x0e, 0x85, 0xce,
+	0xd1, 0xd7, 0x5c, 0xec, 0xe0, 0xc3, 0xb1, 0x6f, 0xb2, 0x59, 0x8f, 0x03, 0x8f, 0x8a, 0x1e, 0x1e,
+	0xc5, 0x39, 0xdb, 0x4c, 0x98, 0xed, 0xe6, 0x90, 0x29, 0xe5, 0x4a, 0x1d, 0x8b, 0xf1, 0x46, 0x10,
+	0xab, 0x78, 0x17, 0x39, 0x16, 0xdf, 0x77, 0x87, 0x2d, 0x82, 0x54, 0x1a, 0xbf, 0x0d, 0x57, 0x03,
+	0xbe, 0x31, 0xb8, 0x06, 0x18, 0x79, 0x86, 0x65, 0x78, 0x75, 0x38, 0x83, 0xc3, 0x67, 0x59, 0x66,
+	0xb9, 0x21, 0xdd, 0x0b, 0x0e, 0x72, 0x18, 0x61, 0x95, 0xaf, 0x30, 0x2d, 0x92, 0x58, 0x8c, 0xb2,
+	0xd0, 0x1f, 0x06, 0x3d, 0x25, 0x11, 0x89, 0x63, 0xa1, 0xfc, 0xb5, 0x43, 0x2c, 0x4c, 0x35, 0x85,
+	0x3f, 0xe6, 0x07, 0x0b, 0xce, 0xb8, 0x61, 0x78, 0x8f, 0x49, 0x49, 0xc7, 0x21, 0x09, 0xf5, 0x3a,
+	0xe4, 0x48, 0x31, 0x44, 0xda, 0x27, 0x68, 0xca, 0x45, 0xbc, 0x05, 0x22, 0x49, 0x76, 0xf5, 0x84,
+	0xaa, 0x86, 0x02, 0xe9, 0x5d, 0x09, 0xbc, 0xe8, 0xc7, 0xbe, 0xc7, 0x4b, 0x1f, 0xf0, 0x93, 0x1e,
+	0xf5, 0xcc, 0x35, 0xc3, 0xf3, 0x4b, 0x4e, 0xa7, 0x63, 0xf9, 0xe3, 0x29, 0x23, 0xb8, 0xc1, 0x85,
+	0xd2, 0xfa, 0x81, 0xb3, 0xe1, 0xfa, 0x81, 0x2a, 0xee, 0xe2, 0x9a, 0x7c, 0x93, 0x23, 0xcb, 0x4f,
+	0x2d, 0x9f, 0x9c, 0x2a, 0xef, 0x0b, 0x70, 0x2e, 0x18, 0x02, 0x78, 0x75, 0x0a, 0x4e, 0x8f, 0xb9,
+	0x16, 0xd8, 0xb1, 0xb2, 0xf3, 0x13, 0xda, 0x14, 0x53, 0x23, 0x54, 0x1d, 0x92, 0x19, 0x4f, 0x75,
+	0x88, 0xf4, 0x47, 0x19, 0x76, 0xb9, 0xa7, 0xac, 0xcb, 0x4f, 0xb7, 0x6e, 0xe8, 0x5c, 0x10, 0x9d,
+	0xfe, 0x49, 0xea, 0x19, 0x97, 0x09, 0xbd, 0x0c, 0xd3, 0x96, 0xa7, 0x1b, 0xe4, 0x7c, 0x4a, 0x5e,
+	0x20, 0xa6, 0xb4, 0x29, 0xcb, 0xa3, 0xe7, 0x55, 0xe9, 0xbb, 0x19, 0x76, 0x50, 0x5c, 0xc3, 0x87,
+	0x00, 0xdb, 0xb2, 0xb7, 0x4b, 0x0e, 0x7a, 0xf4, 0xc8, 0x6a, 0x59, 0xc8, 0xf6, 0x9f, 0xef, 0x7a,
+	0xaa, 0xaf, 0xc1, 0xc9, 0x56, 0x40, 0xd7, 0xb4, 0x70, 0x85, 0x98, 0x25, 0xd4, 0x56, 0xfd, 0x42,
+	0xe8, 0x3f, 0x9a, 0x90, 0x0b, 0x72, 0xf6, 0x7c, 0xae, 0xa1, 0x6d, 0x17, 0x8d, 0xc9, 0xa1, 0x42,
+	0x36, 0x67, 0x63, 0x6b, 0xa5, 0xb0, 0x30, 0x86, 0x47, 0x2a, 0x6f, 0x20, 0x7c, 0x06, 0x96, 0xe6,
+	0x82, 0x96, 0xfe, 0x9b, 0xc0, 0xf2, 0x80, 0x41, 0xa8, 0xff, 0xf4, 0x1a, 0xfb, 0xef, 0xfc, 0x99,
+	0xa3, 0x6a, 0x58, 0xbb, 0xe8, 0x53, 0x3f, 0xb7, 0x7f, 0x2f, 0xb0, 0x73, 0x22, 0x09, 0xc4, 0x15,
+	0xdb, 0xf2, 0x2d, 0x7c, 0x9e, 0x19, 0x9f, 0x9d, 0x2a, 0xe4, 0xa9, 0x06, 0x69, 0x8b, 0xb7, 0x18,
+	0x9b, 0x84, 0x5d, 0xf6, 0x7f, 0xb9, 0x37, 0x06, 0xed, 0x50, 0x3a, 0x46, 0x3f, 0x71, 0xf8, 0x04,
+	0x43, 0x57, 0x3f, 0x31, 0x99, 0x18, 0x4b, 0x62, 0x12, 0x3f, 0x91, 0x7f, 0xc7, 0x6f, 0xac, 0xd8,
+	0xe4, 0xf9, 0x66, 0xd5, 0x71, 0x3b, 0xe3, 0x99, 0xc3, 0x07, 0x30, 0xe9, 0xf9, 0xa6, 0xed, 0xb8,
+	0x9d, 0xb4, 0x93, 0xc8, 0xf9, 0x24, 0xcc, 0xe2, 0xbf, 0x0a, 0xec, 0xfa, 0x90, 0xf9, 0xdd, 0x26,
+	0x91, 0xef, 0x3d, 0x23, 0x8f, 0xdb, 0xa3, 0xd2, 0x52, 0x7b, 0x1c, 0xe3, 0x93, 0x30, 0x51, 0x3f,
+	0x8f, 0xe6, 0xb7, 0x9f, 0x4e, 0x33, 0xbf, 0x2f, 0xc0, 0x2d, 0x7a, 0xe5, 0xe5, 0xa2, 0x5d, 0xcb,
+	0xe9, 0x79, 0x35, 0xe4, 0xb6, 0x90, 0xed, 0x1b, 0xdb, 0x88, 0xa6, 0x7b, 0x0d, 0x87, 0x3c, 0x76,
+	0xf0, 0x0b, 0x6d, 0x62, 0x7d, 0xd4, 0x44, 0x21, 0xde, 0xc4, 0x4d, 0x80, 0x6e, 0x9f, 0x5b, 0xda,
+	0x74, 0x3f, 0xc0, 0x4a, 0x7a, 0xc0, 0x92, 0xc1, 0x9a, 0xdb, 0xb3, 0x91, 0x86, 0x5a, 0x8e, 0x6b,
+	0x7a, 0xe2, 0x95, 0x38, 0xa5, 0xc2, 0x0a, 0x25, 0xc7, 0x08, 0xe9, 0x1f, 0xf9, 0xe6, 0xc9, 0x9f,
+	0x78, 0xa8, 0xf5, 0xf5, 0x1d, 0xc3, 0x4d, 0xf7, 0x16, 0x65, 0x40, 0x81, 0x26, 0xb1, 0x7a, 0x17,
+	0xb9, 0xba, 0x87, 0xf9, 0xa5, 0xf5, 0xce, 0x59, 0xca, 0xb0, 0x86, 0x5c, 0xa2, 0x5e, 0x82, 0x93,
+	0xfe, 0x95, 0xc0, 0xae, 0x31, 0xc2, 0x16, 0x95, 0x2d, 0xcf, 0x77, 0xad, 0xad, 0xde, 0x27, 0xff,
+	0xb8, 0x96, 0xa0, 0xf7, 0xb7, 0x79, 0x70, 0xa1, 0xe9, 0x6e, 0x70, 0xdd, 0x0d, 0xd1, 0x37, 0xe4,
+	0x4e, 0x99, 0xa8, 0x3b, 0x8d, 0xeb, 0x90, 0x18, 0xd1, 0x8d, 0x85, 0xbf, 0xe7, 0x43, 0xb7, 0xfe,
+	0x81, 0x9c, 0xea, 0x36, 0x08, 0x5b, 0xcf, 0x85, 0x7a, 0xe2, 0x12, 0x9c, 0x35, 0x2d, 0xaf, 0x65,
+	0xb8, 0x26, 0x32, 0x0f, 0xd4, 0x87, 0x8a, 0xfd, 0xae, 0x7e, 0x39, 0x91, 0xf4, 0xa7, 0x59, 0xf6,
+	0xea, 0xd1, 0x60, 0xef, 0xef, 0x7e, 0xcf, 0x2b, 0xed, 0x18, 0xf6, 0xf6, 0xf0, 0x85, 0x1b, 0x3a,
+	0x3a, 0x65, 0xc8, 0xd3, 0x4c, 0xff, 0xe8, 0x24, 0xde, 0xc5, 0x59, 0x8e, 0xe1, 0x39, 0x36, 0x31,
+	0xe0, 0xe0, 0x03, 0xe3, 0x01, 0x51, 0x1a, 0xa1, 0xd6, 0xd8, 0x28, 0x9c, 0x25, 0xd1, 0x70, 0x9a,
+	0xfa, 0x79, 0x96, 0xb2, 0x11, 0x37, 0x00, 0x3a, 0x96, 0xad, 0xef, 0x0d, 0xde, 0xe3, 0x53, 0x30,
+	0x9d, 0xee, 0x58, 0x36, 0xdd, 0xa3, 0xc4, 0x2d, 0x28, 0xf8, 0x3b, 0x2e, 0xf2, 0x76, 0x9c, 0xb6,
+	0xc9, 0xb9, 0xe7, 0xd3, 0x71, 0x3f, 0xdd, 0x67, 0x48, 0x65, 0x48, 0xff, 0x23, 0xc0, 0xb5, 0xd8,
+	0x8a, 0xe4, 0x23, 0x65, 0x05, 0xf1, 0xeb, 0x2b, 0x33, 0x64, 0x7d, 0x3d, 0x27, 0x3b, 0xe7, 0xaf,
+	0x04, 0xb8, 0x11, 0x6b, 0xfe, 0x51, 0x13, 0x86, 0xff, 0xb7, 0x08, 0xfc, 0x7e, 0x06, 0x16, 0x86,
+	0x2d, 0x00, 0x9a, 0xe2, 0x7a, 0x4d, 0x0f, 0x99, 0xcf, 0x1e, 0x82, 0x67, 0x73, 0x2e, 0xfb, 0xc3,
+	0x0c, 0xdc, 0x3c, 0x64, 0x11, 0xfc, 0x1a, 0xa0, 0xf0, 0x37, 0x99, 0x60, 0xa8, 0xa6, 0xab, 0x7e,
+	0x84, 0xa4, 0x69, 0x03, 0xc0, 0x46, 0x7b, 0x3c, 0x3c, 0xa5, 0xcc, 0x0f, 0xa7, 0x6d, 0xb4, 0xb7,
+	0xc9, 0xcf, 0x41, 0xa1, 0xc2, 0xaf, 0x6c, 0xfa, 0xc2, 0x2f, 0xf1, 0xb7, 0xe1, 0x0c, 0x65, 0xf9,
+	0x08, 0xa1, 0xd4, 0x2f, 0xd5, 0xa7, 0x09, 0xab, 0x55, 0x84, 0xd8, 0x73, 0xb5, 0xf4, 0xe3, 0x0c,
+	0x5c, 0x4f, 0xc0, 0x4f, 0x7e, 0xc4, 0x2b, 0xa2, 0xe8, 0x86, 0xf4, 0x1b, 0x3c, 0x47, 0xc0, 0xf3,
+	0x7b, 0x19, 0xf6, 0xd4, 0xdd, 0x08, 0x77, 0x94, 0x5d, 0xab, 0xdb, 0x1d, 0xbe, 0x26, 0x1f, 0xc0,
+	0x0c, 0xde, 0x32, 0xb9, 0x4a, 0x99, 0xe3, 0xda, 0xea, 0xb4, 0x4d, 0x5e, 0x8c, 0x10, 0xa9, 0x6f,
+	0xc8, 0x8e, 0xa1, 0xbe, 0xe1, 0x01, 0xcc, 0x98, 0xae, 0xd5, 0xd5, 0x53, 0x16, 0x07, 0x02, 0x66,
+	0x22, 0xd3, 0x42, 0xb1, 0x0f, 0xf9, 0x85, 0x1a, 0x7d, 0xff, 0x18, 0x54, 0x1f, 0x6d, 0x5a, 0xb6,
+	0xe9, 0xec, 0xa9, 0x5d, 0x64, 0x0f, 0x47, 0xee, 0xe8, 0xd1, 0x6b, 0x1e, 0x0a, 0x7b, 0x84, 0xb9,
+	0x8e, 0x6c, 0x93, 0x0e, 0x63, 0xb7, 0xee, 0xb3, 0xb4, 0x5d, 0xb1, 0x4d, 0x42, 0x9f, 0x90, 0xf1,
+	0xbe, 0x3f, 0x5c, 0xe5, 0x52, 0xdb, 0xf1, 0xc6, 0xad, 0x72, 0xec, 0xeb, 0x80, 0xf4, 0x3d, 0x5e,
+	0x1f, 0x7e, 0xa0, 0x74, 0xeb, 0xf9, 0x05, 0xef, 0x83, 0x43, 0x74, 0x7e, 0x76, 0xe8, 0x7d, 0xc8,
+	0x77, 0x0f, 0x7a, 0x40, 0xad, 0x19, 0x4f, 0x9c, 0x9e, 0xbf, 0x6a, 0x58, 0xed, 0x63, 0x96, 0xbc,
+	0xf1, 0x07, 0xcb, 0x6c, 0xe8, 0xc1, 0x32, 0x72, 0xb3, 0x38, 0x31, 0xfa, 0xcd, 0xe2, 0xa0, 0x26,
+	0x33, 0x37, 0x96, 0x9a, 0x4c, 0xf1, 0x2b, 0xfd, 0x53, 0x08, 0x2d, 0x73, 0x9c, 0x8f, 0x68, 0x11,
+	0xc5, 0xa1, 0xe7, 0x46, 0xce, 0x21, 0x83, 0xaa, 0xce, 0xc0, 0xbb, 0xdc, 0xaa, 0xe3, 0x3e, 0x42,
+	0x96, 0x7f, 0x28, 0x68, 0xa8, 0xeb, 0xb4, 0x76, 0x38, 0x68, 0xe4, 0x43, 0x7c, 0x3b, 0x72, 0x2c,
+	0xba, 0x1e, 0x5b, 0x0a, 0x1f, 0x94, 0x12, 0x39, 0x17, 0x5d, 0x81, 0x93, 0xec, 0x92, 0x23, 0xb8,
+	0xd2, 0x66, 0x68, 0x1b, 0x79, 0x51, 0x0c, 0x5c, 0x1b, 0xe4, 0x52, 0xd6, 0xe4, 0xfe, 0xb5, 0xc0,
+	0xae, 0x7f, 0x08, 0x63, 0x65, 0xbf, 0x7b, 0xbc, 0xe2, 0xc8, 0xf0, 0x7a, 0xc8, 0x8e, 0xbe, 0x1e,
+	0xde, 0xec, 0xa3, 0x45, 0x17, 0xd1, 0x95, 0xc8, 0xa0, 0xa0, 0x5a, 0x91, 0x79, 0xfb, 0xa1, 0xc0,
+	0x9e, 0xee, 0x14, 0x8c, 0x3b, 0xf9, 0xfd, 0x10, 0x2d, 0x8b, 0x74, 0x9f, 0xac, 0xba, 0xce, 0x7b,
+	0xc8, 0x1e, 0xaf, 0xbf, 0x5d, 0x85, 0x53, 0x2e, 0x63, 0xaf, 0x7b, 0xd6, 0x7b, 0x88, 0xfd, 0xbc,
+	0xe7, 0x24, 0x6f, 0xac, 0x5b, 0xef, 0x25, 0xfd, 0x3c, 0xfd, 0x3c, 0xe4, 0xc9, 0x4f, 0x41, 0xf9,
+	0x09, 0x9d, 0x7d, 0x2d, 0x6c, 0xc1, 0x74, 0x1f, 0x14, 0x51, 0x82, 0x39, 0xb9, 0xd4, 0x50, 0x35,
+	0xbd, 0xf1, 0xb0, 0xa6, 0xe8, 0x95, 0xea, 0xaa, 0xa2, 0x29, 0x9a, 0xde, 0xac, 0xd6, 0x6b, 0x4a,
+	0xa9, 0xb2, 0x5a, 0x51, 0xca, 0x85, 0x13, 0xe2, 0x05, 0x78, 0x21, 0x40, 0xb3, 0xaa, 0x6a, 0x4a,
+	0x49, 0xae, 0x37, 0x14, 0xad, 0x20, 0x88, 0xe7, 0x41, 0x0c, 0x74, 0x69, 0x4a, 0xad, 0x89, 0xdb,
+	0x33, 0x0b, 0x7f, 0x9e, 0x85, 0x0b, 0x89, 0x3e, 0x20, 0xbe, 0x0e, 0xf3, 0x9a, 0xb2, 0x29, 0x6b,
+	0x65, 0xbd, 0x26, 0x3f, 0x54, 0x9b, 0x0d, 0x7d, 0x55, 0xae, 0xac, 0x35, 0x35, 0xcc, 0x40, 0xae,
+	0xab, 0xd5, 0x88, 0xf8, 0x65, 0x58, 0x1c, 0x4a, 0xcd, 0x3a, 0x4b, 0x6a, 0x75, 0x43, 0xd1, 0xea,
+	0x15, 0xb5, 0x5a, 0x10, 0x0e, 0x95, 0xb0, 0xae, 0x96, 0x9b, 0x6b, 0x8a, 0x5e, 0x57, 0xaa, 0xe5,
+	0x42, 0x46, 0x5c, 0x80, 0x6b, 0x43, 0xa9, 0xe5, 0x72, 0x59, 0xaf, 0x37, 0xe4, 0x77, 0x94, 0x42,
+	0x56, 0xbc, 0x03, 0xb7, 0x87, 0xd2, 0x56, 0xaa, 0x1b, 0xf2, 0x5a, 0xa5, 0xdf, 0x2b, 0x97, 0xcb,
+	0x9a, 0x52, 0xaf, 0x17, 0x26, 0xc4, 0xdb, 0xb0, 0x34, 0x74, 0xe0, 0xa6, 0xaa, 0xbd, 0xa3, 0x68,
+	0x78, 0x0a, 0x54, 0x7d, 0x4d, 0x55, 0xdf, 0x69, 0xd6, 0x0a, 0x39, 0xf1, 0x26, 0xdc, 0x18, 0xae,
+	0x59, 0xa9, 0xa4, 0x36, 0xab, 0x0d, 0x6a, 0x48, 0x5e, 0xbc, 0x05, 0xaf, 0x0f, 0x25, 0xaf, 0x2a,
+	0xf7, 0xe4, 0x46, 0x65, 0x43, 0x61, 0x98, 0x15, 0x26, 0x17, 0xfe, 0x32, 0x0b, 0x2f, 0x26, 0x5c,
+	0x99, 0x60, 0x58, 0x1a, 0x6a, 0xad, 0x52, 0xc2, 0xb6, 0x37, 0x9a, 0x75, 0xbd, 0x74, 0x5f, 0xae,
+	0xde, 0x4b, 0x98, 0xa4, 0xdb, 0xb0, 0x34, 0x84, 0x76, 0x53, 0xa9, 0xdc, 0xbb, 0xdf, 0xd0, 0x57,
+	0x94, 0x35, 0x75, 0x53, 0x5f, 0xaf, 0x54, 0x2b, 0xeb, 0xcd, 0xf5, 0x82, 0x80, 0x67, 0x76, 0xc8,
+	0x20, 0x4d, 0x91, 0x4b, 0x8d, 0xca, 0x86, 0xdc, 0xa8, 0xa8, 0x55, 0x62, 0x88, 0x82, 0xe7, 0xea,
+	0x0e, 0xdc, 0x1e, 0x32, 0x46, 0xd9, 0xa8, 0x94, 0x1a, 0x4a, 0x59, 0x5f, 0x79, 0xa8, 0xdf, 0xaf,
+	0xdc, 0xbb, 0xaf, 0x68, 0x4c, 0x74, 0x21, 0x7b, 0x88, 0x86, 0x4c, 0x14, 0x1d, 0xba, 0xda, 0xac,
+	0x96, 0x2b, 0xd5, 0x7b, 0x85, 0x89, 0x43, 0x20, 0xe8, 0x6b, 0xa8, 0x94, 0x0b, 0x39, 0xf1, 0x0d,
+	0xb8, 0x39, 0xaa, 0x35, 0x8a, 0xa6, 0xa9, 0x5a, 0x21, 0x2f, 0x7e, 0x1e, 0x96, 0x47, 0x33, 0x46,
+	0x79, 0xd0, 0x94, 0xd7, 0xb8, 0x2d, 0x93, 0x0b, 0xff, 0x20, 0xc0, 0x8b, 0x09, 0x95, 0xf4, 0xe2,
+	0x0d, 0x78, 0xb5, 0x26, 0x3f, 0x5c, 0x53, 0xe5, 0xb2, 0x2e, 0x97, 0xd7, 0x2b, 0x75, 0xec, 0x11,
+	0xba, 0xda, 0x6c, 0x94, 0xd4, 0x75, 0x25, 0x32, 0x69, 0xd7, 0x40, 0x4a, 0x26, 0xc5, 0x2d, 0x0d,
+	0x6c, 0x99, 0x80, 0x51, 0x48, 0xa6, 0xab, 0xaa, 0x8d, 0x01, 0x6d, 0x06, 0xcf, 0xe9, 0x30, 0x5a,
+	0x5d, 0x59, 0x53, 0xd6, 0x95, 0x6a, 0xa3, 0x8e, 0x97, 0xae, 0x52, 0xc3, 0x63, 0xb2, 0x0b, 0xdf,
+	0xc9, 0xc0, 0xe9, 0x48, 0x3d, 0xaf, 0x78, 0x05, 0x2e, 0x52, 0x68, 0xf0, 0x64, 0xe8, 0x75, 0xb5,
+	0xa9, 0x95, 0xa2, 0xea, 0xbf, 0x02, 0x97, 0x0f, 0x92, 0xd0, 0x96, 0x92, 0xa6, 0x10, 0xa4, 0x0b,
+	0x82, 0x78, 0x15, 0x2e, 0x25, 0x51, 0xf1, 0x79, 0xce, 0x60, 0xd0, 0x0e, 0x12, 0x31, 0x8f, 0xd4,
+	0x94, 0x7b, 0x95, 0x7a, 0x43, 0xa3, 0xfc, 0xb2, 0x83, 0x25, 0x11, 0x24, 0x65, 0x91, 0x2f, 0x4c,
+	0x3b, 0x21, 0x5e, 0x87, 0xab, 0x89, 0x6c, 0xeb, 0xcd, 0x15, 0x06, 0x4f, 0x21, 0x27, 0xce, 0xc3,
+	0x2b, 0xc9, 0x4c, 0x03, 0x94, 0xf9, 0x85, 0x9f, 0x09, 0x50, 0x4c, 0xda, 0xcc, 0xc5, 0xd7, 0xe0,
+	0x3a, 0x65, 0xc3, 0xa2, 0xc0, 0xaa, 0xaa, 0xad, 0x2a, 0x95, 0x46, 0xbc, 0xcb, 0x2e, 0xc1, 0x6b,
+	0xc3, 0x88, 0xab, 0x2a, 0xef, 0xa8, 0xaa, 0xd5, 0x92, 0x52, 0x10, 0x06, 0x0b, 0x3c, 0x69, 0x40,
+	0x95, 0x28, 0x2d, 0x97, 0x07, 0xde, 0xda, 0x77, 0xba, 0xf8, 0x21, 0x65, 0x0c, 0x56, 0x65, 0xa5,
+	0x19, 0x74, 0xf1, 0xec, 0xc2, 0xf7, 0x05, 0x10, 0x0f, 0xee, 0xc0, 0x78, 0xba, 0xa9, 0x08, 0xe5,
+	0xdd, 0x5a, 0x45, 0x53, 0xca, 0xf1, 0x56, 0x5d, 0x87, 0xab, 0xb1, 0x54, 0x01, 0x67, 0x2a, 0xc9,
+	0xb5, 0x82, 0x80, 0x17, 0x7f, 0x2c, 0x61, 0x4d, 0x6b, 0x56, 0x29, 0x9d, 0x7c, 0x4f, 0x29, 0x64,
+	0xc4, 0x57, 0xe1, 0x4a, 0x2c, 0x5d, 0x69, 0x4d, 0xad, 0x2b, 0x7d, 0xa5, 0x57, 0xb4, 0x1f, 0x7d,
+	0x34, 0x27, 0xfc, 0xe4, 0xa3, 0x39, 0xe1, 0x67, 0x1f, 0xcd, 0x09, 0xdf, 0xfa, 0x78, 0xee, 0xc4,
+	0x4f, 0x3e, 0x9e, 0x3b, 0xf1, 0xcf, 0x1f, 0xcf, 0x9d, 0xf8, 0xea, 0x17, 0x46, 0x4c, 0x32, 0xf7,
+	0x97, 0x06, 0x7f, 0x87, 0x09, 0x27, 0x34, 0xde, 0x56, 0x9e, 0xfc, 0xb9, 0xa5, 0xdb, 0xff, 0x17,
+	0x00, 0x00, 0xff, 0xff, 0xba, 0x59, 0xb8, 0xf3, 0x71, 0x4a, 0x00, 0x00,
 }
 
 func (this *EventValueBundle) Equal(that interface{}) bool {
@@ -5720,6 +6438,9 @@ func (this *EventInsertInfererPayload) Equal(that interface{}) bool {
 			return false
 		}
 	}
+	if this.AdmissionOutcome != that1.AdmissionOutcome {
+		return false
+	}
 	return true
 }
 func (this *EventInsertForecasterPayload) Equal(that interface{}) bool {
@@ -5767,6 +6488,9 @@ func (this *EventInsertForecasterPayload) Equal(that interface{}) bool {
 		}
 	}
 	if !bytes.Equal(this.ExtraData, that1.ExtraData) {
+		return false
+	}
+	if this.AdmissionOutcome != that1.AdmissionOutcome {
 		return false
 	}
 	return true
@@ -6296,6 +7020,11 @@ func (m *EventInsertInfererPayload) MarshalToSizedBuffer(dAtA []byte) (int, erro
 	_ = i
 	var l int
 	_ = l
+	if m.AdmissionOutcome != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.AdmissionOutcome))
+		i--
+		dAtA[i] = 0x38
+	}
 	if len(m.Values) > 0 {
 		for iNdEx := len(m.Values) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -6367,6 +7096,11 @@ func (m *EventInsertForecasterPayload) MarshalToSizedBuffer(dAtA []byte) (int, e
 	_ = i
 	var l int
 	_ = l
+	if m.AdmissionOutcome != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.AdmissionOutcome))
+		i--
+		dAtA[i] = 0x38
+	}
 	if len(m.ExtraData) > 0 {
 		i -= len(m.ExtraData)
 		copy(dAtA[i:], m.ExtraData)
@@ -6413,6 +7147,100 @@ func (m *EventInsertForecasterPayload) MarshalToSizedBuffer(dAtA []byte) (int, e
 		i = encodeVarintEvents(dAtA, i, uint64(len(m.Forecaster)))
 		i--
 		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventInferenceEvictedFromActiveSet) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventInferenceEvictedFromActiveSet) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventInferenceEvictedFromActiveSet) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.EvictingInferer) > 0 {
+		i -= len(m.EvictingInferer)
+		copy(dAtA[i:], m.EvictingInferer)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.EvictingInferer)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.EvictedInferer) > 0 {
+		i -= len(m.EvictedInferer)
+		copy(dAtA[i:], m.EvictedInferer)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.EvictedInferer)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Nonce != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventForecastEvictedFromActiveSet) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventForecastEvictedFromActiveSet) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventForecastEvictedFromActiveSet) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.EvictingForecaster) > 0 {
+		i -= len(m.EvictingForecaster)
+		copy(dAtA[i:], m.EvictingForecaster)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.EvictingForecaster)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.EvictedForecaster) > 0 {
+		i -= len(m.EvictedForecaster)
+		copy(dAtA[i:], m.EvictedForecaster)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.EvictedForecaster)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Nonce != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
 	}
 	return len(dAtA) - i, nil
 }
@@ -6832,6 +7660,11 @@ func (m *EventInsertReputerPayload) MarshalToSizedBuffer(dAtA []byte) (int, erro
 	_ = i
 	var l int
 	_ = l
+	if m.AdmissionOutcome != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.AdmissionOutcome))
+		i--
+		dAtA[i] = 0x30
+	}
 	if m.Bundle != nil {
 		{
 			size, err := m.Bundle.MarshalToSizedBuffer(dAtA[:i])
@@ -6844,6 +7677,93 @@ func (m *EventInsertReputerPayload) MarshalToSizedBuffer(dAtA []byte) (int, erro
 		i--
 		dAtA[i] = 0x2a
 	}
+	if len(m.Reputer) > 0 {
+		i -= len(m.Reputer)
+		copy(dAtA[i:], m.Reputer)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.Reputer)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Nonce != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.EvictingReputer) > 0 {
+		i -= len(m.EvictingReputer)
+		copy(dAtA[i:], m.EvictingReputer)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.EvictingReputer)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.EvictedReputer) > 0 {
+		i -= len(m.EvictedReputer)
+		copy(dAtA[i:], m.EvictedReputer)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.EvictedReputer)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Nonce != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventReputerSubmissionRetired) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventReputerSubmissionRetired) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventReputerSubmissionRetired) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
 	if len(m.Reputer) > 0 {
 		i -= len(m.Reputer)
 		copy(dAtA[i:], m.Reputer)
@@ -7092,6 +8012,21 @@ func (m *EventFundTopic) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if m.Source != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Source))
+		i--
+		dAtA[i] = 0x28
+	}
+	{
+		size := m.NewRevenue.Size()
+		i -= size
+		if _, err := m.NewRevenue.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintEvents(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
 	{
 		size := m.Amount.Size()
 		i -= size
@@ -7745,6 +8680,192 @@ func (m *EventTopicReputerWhitelistRemoved) MarshalTo(dAtA []byte) (int, error) 
 }
 
 func (m *EventTopicReputerWhitelistRemoved) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Address) > 0 {
+		i -= len(m.Address)
+		copy(dAtA[i:], m.Address)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.Address)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventGlobalForecasterWhitelistAdded) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventGlobalForecasterWhitelistAdded) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventGlobalForecasterWhitelistAdded) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Address) > 0 {
+		i -= len(m.Address)
+		copy(dAtA[i:], m.Address)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.Address)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventGlobalForecasterWhitelistRemoved) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventGlobalForecasterWhitelistRemoved) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventGlobalForecasterWhitelistRemoved) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Address) > 0 {
+		i -= len(m.Address)
+		copy(dAtA[i:], m.Address)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.Address)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventTopicForecasterWhitelistEnabled) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventTopicForecasterWhitelistEnabled) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventTopicForecasterWhitelistEnabled) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventTopicForecasterWhitelistDisabled) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventTopicForecasterWhitelistDisabled) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventTopicForecasterWhitelistDisabled) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventTopicForecasterWhitelistAdded) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventTopicForecasterWhitelistAdded) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventTopicForecasterWhitelistAdded) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Address) > 0 {
+		i -= len(m.Address)
+		copy(dAtA[i:], m.Address)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.Address)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.TopicId != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventTopicForecasterWhitelistRemoved) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventTopicForecasterWhitelistRemoved) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventTopicForecasterWhitelistRemoved) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -9585,7 +10706,7 @@ func (m *EventRewardPayoutFailed) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	return len(dAtA) - i, nil
 }
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) Marshal() (dAtA []byte, err error) {
+func (m *EventTopicRewardForfeited) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -9595,12 +10716,12 @@ func (m *EventTopicRewardForfeitedNoRewardNonce) Marshal() (dAtA []byte, err err
 	return dAtA[:n], nil
 }
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) MarshalTo(dAtA []byte) (int, error) {
+func (m *EventTopicRewardForfeited) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *EventTopicRewardForfeited) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -9614,52 +10735,14 @@ func (m *EventTopicRewardForfeitedNoRewardNonce) MarshalToSizedBuffer(dAtA []byt
 		i = encodeVarintEvents(dAtA, i, uint64(size))
 	}
 	i--
-	dAtA[i] = 0x1a
-	if m.Epoch != 0 {
-		i = encodeVarintEvents(dAtA, i, uint64(m.Epoch))
-		i--
-		dAtA[i] = 0x10
-	}
-	if m.TopicId != 0 {
-		i = encodeVarintEvents(dAtA, i, uint64(m.TopicId))
-		i--
-		dAtA[i] = 0x8
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *EventTopicRewardForfeitedDistributionFailed) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *EventTopicRewardForfeitedDistributionFailed) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *EventTopicRewardForfeitedDistributionFailed) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	{
-		size := m.Amount.Size()
-		i -= size
-		if _, err := m.Amount.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintEvents(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x22
+	dAtA[i] = 0x2a
 	if m.RewardNonce != 0 {
 		i = encodeVarintEvents(dAtA, i, uint64(m.RewardNonce))
+		i--
+		dAtA[i] = 0x20
+	}
+	if m.Reason != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Reason))
 		i--
 		dAtA[i] = 0x18
 	}
@@ -10026,6 +11109,9 @@ func (m *EventInsertInfererPayload) Size() (n int) {
 			n += 1 + l + sovEvents(uint64(l))
 		}
 	}
+	if m.AdmissionOutcome != 0 {
+		n += 1 + sovEvents(uint64(m.AdmissionOutcome))
+	}
 	return n
 }
 
@@ -10058,6 +11144,55 @@ func (m *EventInsertForecasterPayload) Size() (n int) {
 		}
 	}
 	l = len(m.ExtraData)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	if m.AdmissionOutcome != 0 {
+		n += 1 + sovEvents(uint64(m.AdmissionOutcome))
+	}
+	return n
+}
+
+func (m *EventInferenceEvictedFromActiveSet) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovEvents(uint64(m.Nonce))
+	}
+	l = len(m.EvictedInferer)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	l = len(m.EvictingInferer)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventForecastEvictedFromActiveSet) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovEvents(uint64(m.Nonce))
+	}
+	l = len(m.EvictedForecaster)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	l = len(m.EvictingForecaster)
 	if l > 0 {
 		n += 1 + l + sovEvents(uint64(l))
 	}
@@ -10246,6 +11381,51 @@ func (m *EventInsertReputerPayload) Size() (n int) {
 		l = m.Bundle.Size()
 		n += 1 + l + sovEvents(uint64(l))
 	}
+	if m.AdmissionOutcome != 0 {
+		n += 1 + sovEvents(uint64(m.AdmissionOutcome))
+	}
+	return n
+}
+
+func (m *EventReputerLossEvictedFromActiveSet) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovEvents(uint64(m.Nonce))
+	}
+	l = len(m.EvictedReputer)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	l = len(m.EvictingReputer)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventReputerSubmissionRetired) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovEvents(uint64(m.Nonce))
+	}
+	l = len(m.Reputer)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
 	return n
 }
 
@@ -10360,6 +11540,11 @@ func (m *EventFundTopic) Size() (n int) {
 	}
 	l = m.Amount.Size()
 	n += 1 + l + sovEvents(uint64(l))
+	l = m.NewRevenue.Size()
+	n += 1 + l + sovEvents(uint64(l))
+	if m.Source != 0 {
+		n += 1 + sovEvents(uint64(m.Source))
+	}
 	return n
 }
 
@@ -10629,6 +11814,88 @@ func (m *EventTopicReputerWhitelistAdded) Size() (n int) {
 }
 
 func (m *EventTopicReputerWhitelistRemoved) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	l = len(m.Address)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventGlobalForecasterWhitelistAdded) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Address)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventGlobalForecasterWhitelistRemoved) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Address)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventTopicForecasterWhitelistEnabled) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	return n
+}
+
+func (m *EventTopicForecasterWhitelistDisabled) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	return n
+}
+
+func (m *EventTopicForecasterWhitelistAdded) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.TopicId != 0 {
+		n += 1 + sovEvents(uint64(m.TopicId))
+	}
+	l = len(m.Address)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventTopicForecasterWhitelistRemoved) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -11455,7 +12722,7 @@ func (m *EventRewardPayoutFailed) Size() (n int) {
 	return n
 }
 
-func (m *EventTopicRewardForfeitedNoRewardNonce) Size() (n int) {
+func (m *EventTopicRewardForfeited) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -11467,22 +12734,8 @@ func (m *EventTopicRewardForfeitedNoRewardNonce) Size() (n int) {
 	if m.Epoch != 0 {
 		n += 1 + sovEvents(uint64(m.Epoch))
 	}
-	l = m.Amount.Size()
-	n += 1 + l + sovEvents(uint64(l))
-	return n
-}
-
-func (m *EventTopicRewardForfeitedDistributionFailed) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.TopicId != 0 {
-		n += 1 + sovEvents(uint64(m.TopicId))
-	}
-	if m.Epoch != 0 {
-		n += 1 + sovEvents(uint64(m.Epoch))
+	if m.Reason != 0 {
+		n += 1 + sovEvents(uint64(m.Reason))
 	}
 	if m.RewardNonce != 0 {
 		n += 1 + sovEvents(uint64(m.RewardNonce))
@@ -13243,6 +14496,25 @@ func (m *EventInsertInfererPayload) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AdmissionOutcome", wireType)
+			}
+			m.AdmissionOutcome = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.AdmissionOutcome |= PayloadAdmissionOutcome(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipEvents(dAtA[iNdEx:])
@@ -13464,6 +14736,329 @@ func (m *EventInsertForecasterPayload) Unmarshal(dAtA []byte) error {
 			if m.ExtraData == nil {
 				m.ExtraData = []byte{}
 			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AdmissionOutcome", wireType)
+			}
+			m.AdmissionOutcome = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.AdmissionOutcome |= PayloadAdmissionOutcome(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventInferenceEvictedFromActiveSet) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventInferenceEvictedFromActiveSet: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventInferenceEvictedFromActiveSet: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EvictedInferer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EvictedInferer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EvictingInferer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EvictingInferer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventForecastEvictedFromActiveSet) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventForecastEvictedFromActiveSet: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventForecastEvictedFromActiveSet: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EvictedForecaster", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EvictedForecaster = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EvictingForecaster", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EvictingForecaster = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -14835,6 +16430,297 @@ func (m *EventInsertReputerPayload) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AdmissionOutcome", wireType)
+			}
+			m.AdmissionOutcome = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.AdmissionOutcome |= PayloadAdmissionOutcome(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventReputerLossEvictedFromActiveSet) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventReputerLossEvictedFromActiveSet: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventReputerLossEvictedFromActiveSet: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EvictedReputer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EvictedReputer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EvictingReputer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EvictingReputer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventReputerSubmissionRetired) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventReputerSubmissionRetired: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventReputerSubmissionRetired: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Reputer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Reputer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipEvents(dAtA[iNdEx:])
@@ -15604,6 +17490,59 @@ func (m *EventFundTopic) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NewRevenue", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.NewRevenue.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Source", wireType)
+			}
+			m.Source = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Source |= TopicFundSource(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipEvents(dAtA[iNdEx:])
@@ -17301,6 +19240,510 @@ func (m *EventTopicReputerWhitelistRemoved) Unmarshal(dAtA []byte) error {
 		}
 		if fieldNum <= 0 {
 			return fmt.Errorf("proto: EventTopicReputerWhitelistRemoved: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Address", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Address = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventGlobalForecasterWhitelistAdded) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventGlobalForecasterWhitelistAdded: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventGlobalForecasterWhitelistAdded: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Address", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Address = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventGlobalForecasterWhitelistRemoved) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventGlobalForecasterWhitelistRemoved: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventGlobalForecasterWhitelistRemoved: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Address", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Address = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventTopicForecasterWhitelistEnabled) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistEnabled: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistEnabled: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventTopicForecasterWhitelistDisabled) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistDisabled: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistDisabled: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventTopicForecasterWhitelistAdded) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistAdded: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistAdded: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+			}
+			m.TopicId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TopicId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Address", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Address = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventTopicForecasterWhitelistRemoved) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistRemoved: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventTopicForecasterWhitelistRemoved: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -22711,7 +25154,7 @@ func (m *EventRewardPayoutFailed) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *EventTopicRewardForfeitedNoRewardNonce) Unmarshal(dAtA []byte) error {
+func (m *EventTopicRewardForfeited) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -22734,10 +25177,10 @@ func (m *EventTopicRewardForfeitedNoRewardNonce) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: EventTopicRewardForfeitedNoRewardNonce: wiretype end group for non-group")
+			return fmt.Errorf("proto: EventTopicRewardForfeited: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: EventTopicRewardForfeitedNoRewardNonce: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: EventTopicRewardForfeited: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -22779,94 +25222,10 @@ func (m *EventTopicRewardForfeitedNoRewardNonce) Unmarshal(dAtA []byte) error {
 				}
 			}
 		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Amount", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowEvents
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthEvents
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthEvents
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.Amount.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipEvents(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthEvents
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *EventTopicRewardForfeitedDistributionFailed) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowEvents
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: EventTopicRewardForfeitedDistributionFailed: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: EventTopicRewardForfeitedDistributionFailed: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TopicId", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Reason", wireType)
 			}
-			m.TopicId = 0
+			m.Reason = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowEvents
@@ -22876,31 +25235,12 @@ func (m *EventTopicRewardForfeitedDistributionFailed) Unmarshal(dAtA []byte) err
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.TopicId |= uint64(b&0x7F) << shift
+				m.Reason |= TopicRewardForfeitReason(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-		case 2:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Epoch", wireType)
-			}
-			m.Epoch = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowEvents
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Epoch |= int64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 3:
+		case 4:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field RewardNonce", wireType)
 			}
@@ -22919,7 +25259,7 @@ func (m *EventTopicRewardForfeitedDistributionFailed) Unmarshal(dAtA []byte) err
 					break
 				}
 			}
-		case 4:
+		case 5:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Amount", wireType)
 			}

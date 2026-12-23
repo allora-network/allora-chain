@@ -6,6 +6,7 @@ import (
 
 	errorsmod "cosmossdk.io/errors"
 	cosmosMath "cosmossdk.io/math"
+	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/crypto/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
@@ -15,6 +16,42 @@ import (
 	"github.com/allora-network/allora-chain/x/emissions/testutil"
 	"github.com/allora-network/allora-chain/x/emissions/types"
 )
+
+// inferenceEvictedEvents returns all EventInferenceEvictedFromActiveSet typed
+// events currently on the SDK context's event manager. It reconstructs each
+// event via sdk.ParseTypedEvent so the assertion stays agnostic to the proto
+// package version.
+func inferenceEvictedEvents(ctx sdk.Context) []*types.EventInferenceEvictedFromActiveSet {
+	out := make([]*types.EventInferenceEvictedFromActiveSet, 0)
+	for _, ev := range ctx.EventManager().Events() {
+		msg, err := sdk.ParseTypedEvent(abci.Event(ev))
+		if err != nil {
+			continue
+		}
+		if e, ok := msg.(*types.EventInferenceEvictedFromActiveSet); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// forecastEvictedEvents returns all EventForecastEvictedFromActiveSet typed
+// events currently on the SDK context's event manager. It reconstructs each
+// event via sdk.ParseTypedEvent so the assertion stays agnostic to the proto
+// package version.
+func forecastEvictedEvents(ctx sdk.Context) []*types.EventForecastEvictedFromActiveSet {
+	out := make([]*types.EventForecastEvictedFromActiveSet, 0)
+	for _, ev := range ctx.EventManager().Events() {
+		msg, err := sdk.ParseTypedEvent(abci.Event(ev))
+		if err != nil {
+			continue
+		}
+		if e, ok := msg.(*types.EventForecastEvictedFromActiveSet); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
 
 func (s *KeeperTestSuite) TestGetInferencesAtBlock() {
 	ctx := s.Ctx()
@@ -28,12 +65,16 @@ func (s *KeeperTestSuite) TestGetInferencesAtBlock() {
 				BlockHeight: block,
 				Values:      []alloraMath.Dec{alloraMath.NewDecFromInt64(1)}, // Assuming NewDecFromInt64 exists and is appropriate
 				Inferer:     "allo10es2a97cr7u2m3aa08tcu7yd0d300thdct45ve",
+				ExtraData:   nil,
+				Proof:       "",
 			},
 			{
 				TopicId:     topicId,
 				BlockHeight: block,
 				Values:      []alloraMath.Dec{alloraMath.NewDecFromInt64(2)},
 				Inferer:     "allo1snm6pxg7p9jetmkhz0jz9ku3vdzmszegy9q5lh",
+				ExtraData:   nil,
+				Proof:       "",
 			},
 		},
 	}
@@ -71,18 +112,24 @@ func (s *KeeperTestSuite) TestGetInferencesAtBlockOutlierResistant() {
 				BlockHeight: block,
 				Values:      []alloraMath.Dec{alloraMath.NewDecFromInt64(100)}, // Assuming NewDecFromInt64 exists and is appropriate
 				Inferer:     "allo10es2a97cr7u2m3aa08tcu7yd0d300thdct45ve",
+				ExtraData:   nil,
+				Proof:       "",
 			},
 			{
 				TopicId:     topicId,
 				BlockHeight: block,
 				Values:      []alloraMath.Dec{alloraMath.NewDecFromInt64(200)},
 				Inferer:     "allo1snm6pxg7p9jetmkhz0jz9ku3vdzmszegy9q5lh",
+				ExtraData:   nil,
+				Proof:       "",
 			},
 			{
 				TopicId:     topicId,
 				BlockHeight: block,
 				Values:      []alloraMath.Dec{alloraMath.NewDecFromInt64(10000)},
 				Inferer:     "allo1snm6pxg7p9jetmkhz0jz9ku3vdzmszegy9q5lh",
+				ExtraData:   nil,
+				Proof:       "",
 			},
 		},
 	}
@@ -225,6 +272,7 @@ func (s *KeeperTestSuite) TestGetForecastsAtBlock() {
 						Value:   alloraMath.MustNewDecFromString("2"),
 					},
 				},
+				ExtraData: nil,
 			},
 			{
 				TopicId:     topicId,
@@ -240,6 +288,7 @@ func (s *KeeperTestSuite) TestGetForecastsAtBlock() {
 						Value:   alloraMath.MustNewDecFromString("4"),
 					},
 				},
+				ExtraData: nil,
 			},
 		},
 	}
@@ -415,9 +464,9 @@ func (s *KeeperTestSuite) TestAppendInference() {
 
 	allInferences := types.Inferences{
 		Inferences: []*types.Inference{
-			{TopicId: topicId, BlockHeight: blockHeightInferences, Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.52")}},
-			{TopicId: topicId, BlockHeight: blockHeightInferences, Inferer: worker2, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.71")}},
-			{TopicId: topicId, BlockHeight: blockHeightInferences, Inferer: worker3, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.71")}},
+			{TopicId: topicId, BlockHeight: blockHeightInferences, Inferer: worker1, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.52")}, ExtraData: nil, Proof: ""},
+			{TopicId: topicId, BlockHeight: blockHeightInferences, Inferer: worker2, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.71")}, ExtraData: nil, Proof: ""},
+			{TopicId: topicId, BlockHeight: blockHeightInferences, Inferer: worker3, Values: []alloraMath.Dec{alloraMath.MustNewDecFromString("0.71")}, ExtraData: nil, Proof: ""},
 		},
 	}
 	for _, inference := range allInferences.Inferences {
@@ -515,7 +564,7 @@ func (s *KeeperTestSuite) TestAppendInference() {
 	s.Require().Equal(updateAttemptForWorker2.BlockHeight, updatedWorker2Score.BlockHeight, "unchanged height")
 }
 
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestPlanInferenceAdmission() {
 	type tc struct {
 		name      string
@@ -665,7 +714,7 @@ func (s *KeeperTestSuite) TestPlanInferenceAdmission() {
 	}
 }
 
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestCommitInference() {
 	makeInference := func(topicId uint64, nonce types.BlockHeight, inferer string, value string) *types.Inference {
 		return &types.Inference{
@@ -742,6 +791,11 @@ func (s *KeeperTestSuite) TestCommitInference() {
 				got, err := s.WorkerKeeper().GetWorkerLatestInferenceByTopicId(ctx, topicId, inferer)
 				s.Require().NoError(err)
 				s.Require().Equal("1", got.Values[0].String())
+				evictionEvents := inferenceEvictedEvents(ctx)
+				s.Require().Len(evictionEvents, 1)
+				s.Require().Equal(topicId, evictionEvents[0].TopicId)
+				s.Require().Equal(s.AddrsStr(1), evictionEvents[0].EvictedInferer)
+				s.Require().Equal(inferer, evictionEvents[0].EvictingInferer)
 			},
 		},
 		{
@@ -1031,7 +1085,7 @@ func (s *KeeperTestSuite) TestCommitInference() {
 // unreachable from TestCommitInference, whose runner routes on plan.Admitted(), so
 // they require a dedicated test.
 //
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestCommitInferenceGuardsRejectWrongMethod() {
 	ctx := s.Ctx()
 	topicId := s.CreateTopic()
@@ -1077,7 +1131,7 @@ func (s *KeeperTestSuite) TestCommitInferenceGuardsRejectWrongMethod() {
 	s.Require().Error(err)
 }
 
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestAppendInferenceFlow() {
 	type tc struct {
 		name      string
@@ -1201,7 +1255,7 @@ func (s *KeeperTestSuite) TestAppendInferenceWithResetActiveWorkers() {
 	// Create first set of inferences
 	inferences := make([]*types.Inference, 5)
 	for i := range inferences {
-		//nolint:exhaustruct
+		//nolint:exhaustruct_v5
 		inferences[i] = &types.Inference{
 			TopicId:     topicId,
 			BlockHeight: blockHeightInferences,
@@ -1242,7 +1296,7 @@ func (s *KeeperTestSuite) TestAppendInferenceWithResetActiveWorkers() {
 	blockHeightInferences = blockHeightInferences + topic.EpochLength
 	inferences = make([]*types.Inference, 5)
 	for i := 1; i <= len(inferences); i++ {
-		//nolint:exhaustruct
+		//nolint:exhaustruct_v5
 		inferences[i-1] = &types.Inference{
 			TopicId:     topicId,
 			BlockHeight: blockHeightInferences,
@@ -1283,8 +1337,8 @@ func mockUninitializedParams() types.Params {
 		MinStakeFraction:                    alloraMath.MustNewDecFromString("0"),
 		EpsilonReputer:                      alloraMath.MustNewDecFromString("0.0001"),
 		EpsilonSafeDiv:                      alloraMath.MustNewDecFromString("0.0001"),
-		MaxUnfulfilledWorkerRequests:        uint64(0),
-		MaxUnfulfilledReputerRequests:       uint64(0),
+		MaxUnfulfilledWorkerRequests:        uint64(1),
+		MaxUnfulfilledReputerRequests:       uint64(1),
 		TopicRewardStakeImportance:          alloraMath.MustNewDecFromString("0"),
 		TopicRewardFeeRevenueImportance:     alloraMath.MustNewDecFromString("0"),
 		TopicRewardAlpha:                    alloraMath.MustNewDecFromString("0.1"),
@@ -1323,6 +1377,7 @@ func mockUninitializedParams() types.Params {
 		LambdaInitialScore:                  alloraMath.MustNewDecFromString("2"),
 		GlobalWorkerWhitelistEnabled:        true,
 		GlobalReputerWhitelistEnabled:       true,
+		GlobalForecasterWhitelistEnabled:    true,
 		GlobalAdminWhitelistAppended:        true,
 		MaxWhitelistInputArrayLength:        uint64(10),
 		MinWeightThresholdForStdnorm:        alloraMath.MustNewDecFromString("0.000001"),
@@ -1339,13 +1394,13 @@ func (s *KeeperTestSuite) TestAppendForecast() {
 	nonce := types.Nonce{BlockHeight: 10}
 	blockHeightInferences := int64(10)
 
-	workers := make([]string, 5)
+	workers := make([]string, 6)
 	for i := range workers {
 		workers[i] = s.AddrsStr(i)
 	}
 
-	// Set initial scores
-	scores := []int64{95, 90, 99, 91, 96}
+	// Set initial scores; workers[5] is intentionally below every active score.
+	scores := []int64{95, 90, 99, 91, 96, 1}
 	for i, worker := range workers {
 		score := types.Score{
 			TopicId:     topicId,
@@ -1362,7 +1417,7 @@ func (s *KeeperTestSuite) TestAppendForecast() {
 	err := s.ParamsKeeper().SetParams(ctx, params)
 	s.Require().NoError(err)
 
-	//nolint:exhaustruct
+	//nolint:exhaustruct_v5
 	newForecast := types.Forecast{
 		TopicId:     topicId,
 		BlockHeight: blockHeightInferences,
@@ -1393,8 +1448,9 @@ func (s *KeeperTestSuite) TestAppendForecast() {
 
 	// Append initial forecasts
 	for _, forecast := range allForecasts.Forecasts {
-		err = k.AppendForecast(ctx, topic, nonce.BlockHeight, forecast, params.MaxTopForecastersToReward)
+		outcome, err := k.AppendForecast(ctx, topic, nonce.BlockHeight, forecast, params.MaxTopForecastersToReward)
 		s.Require().NoError(err)
+		s.Require().Equal(types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_ADMITTED, outcome)
 	}
 
 	activeForecasters, err := k.GetActiveForecastersForTopic(ctx, topicId)
@@ -1406,13 +1462,70 @@ func (s *KeeperTestSuite) TestAppendForecast() {
 	newForecast.Forecaster = workers[4]
 	newForecast.BlockHeight = blockHeightInferences
 
-	// MaxTopForecastersToReward is 4, so this should not increase active forecasters
-	err = k.AppendForecast(ctx, topic, nonce.BlockHeight, &newForecast, params.MaxTopForecastersToReward)
+	// MaxTopForecastersToReward is 4, so this evicts the lowest-scoring active
+	// forecaster rather than growing the active set
+	outcome, err := k.AppendForecast(ctx, topic, nonce.BlockHeight, &newForecast, params.MaxTopForecastersToReward)
 	s.Require().NoError(err)
+	s.Require().Equal(types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_ADMITTED, outcome)
 
 	activeForecasters, err = k.GetActiveForecastersForTopic(ctx, topicId)
 	s.Require().NoError(err)
 	s.Require().Equal(params.MaxTopForecastersToReward, uint64(len(activeForecasters)))
+
+	// The eviction is announced with both the evicted and the evicting actor.
+	evictionEvents := forecastEvictedEvents(ctx)
+	s.Require().Len(evictionEvents, 1)
+	s.Require().Equal(topicId, evictionEvents[0].TopicId)
+	s.Require().Equal(nonce.BlockHeight, evictionEvents[0].Nonce)
+	s.Require().Equal(workers[1], evictionEvents[0].EvictedForecaster)
+	s.Require().Equal(workers[4], evictionEvents[0].EvictingForecaster)
+
+	// A new forecaster scoring below the current lowest is not admitted and
+	// stores no forecast.
+	notAdmittedForecast := newForecast
+	notAdmittedForecast.Forecaster = workers[5]
+	outcome, err = k.AppendForecast(ctx, topic, nonce.BlockHeight, &notAdmittedForecast, params.MaxTopForecastersToReward)
+	s.Require().NoError(err)
+	s.Require().Equal(types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED, outcome)
+
+	activeForecasters, err = k.GetActiveForecastersForTopic(ctx, topicId)
+	s.Require().NoError(err)
+	s.Require().Equal(params.MaxTopForecastersToReward, uint64(len(activeForecasters)))
+	_, err = k.GetWorkerLatestForecastByTopicId(ctx, topicId, workers[5])
+	s.Require().Error(err)
+
+	// No further eviction was announced for the rejected submission.
+	s.Require().Len(forecastEvictedEvents(ctx), 1)
+}
+
+// TestAppendForecastInsertFailureReturnsUnspecifiedOutcome pins the outcome
+// contract: the admission outcome is only reported together with a nil error.
+func (s *KeeperTestSuite) TestAppendForecastInsertFailureReturnsUnspecifiedOutcome() {
+	ctx := s.Ctx()
+	k := s.WorkerKeeper()
+	topicId := s.CreateTopic()
+	topic, err := s.TopicKeeper().GetTopic(ctx, topicId)
+	s.Require().NoError(err)
+
+	params := mockUninitializedParams()
+	params.MaxTopForecastersToReward = 4
+	s.Require().NoError(s.ParamsKeeper().SetParams(ctx, params))
+
+	// The forecaster clears admission (open slot) but the forecast itself is
+	// invalid, so the final store fails after the active-set write.
+	//nolint:exhaustruct_v5
+	forecast := types.Forecast{
+		TopicId:     0, // invalid on purpose: rejected by Forecast.Validate
+		Forecaster:  s.AddrsStr(0),
+		BlockHeight: 10,
+		ForecastElements: []*types.ForecastElement{
+			{Inferer: s.AddrsStr(1), Value: alloraMath.MustNewDecFromString("0.5")},
+		},
+	}
+
+	outcome, err := k.AppendForecast(ctx, topic, 10, &forecast, params.MaxTopForecastersToReward)
+	s.Require().Error(err)
+	s.Require().Equal(types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED, outcome)
 }
 
 func (s *KeeperTestSuite) TestAppendForecastWithResetActiveForecasters() {
@@ -1458,7 +1571,7 @@ func (s *KeeperTestSuite) TestAppendForecastWithResetActiveForecasters() {
 	// Create forecasts for all workers
 	allForecasts := types.Forecasts{Forecasts: make([]*types.Forecast, len(workers))}
 	for i, worker := range workers {
-		//nolint:exhaustruct
+		//nolint:exhaustruct_v5
 		allForecasts.Forecasts[i] = &types.Forecast{
 			TopicId:          topicId,
 			BlockHeight:      blockHeightInferences,
@@ -1472,7 +1585,7 @@ func (s *KeeperTestSuite) TestAppendForecastWithResetActiveForecasters() {
 	s.Require().NoError(err)
 
 	for _, forecast := range allForecasts.Forecasts {
-		err = k.AppendForecast(ctx, topic, nonce.BlockHeight, forecast, params.MaxTopForecastersToReward)
+		_, err = k.AppendForecast(ctx, topic, nonce.BlockHeight, forecast, params.MaxTopForecastersToReward)
 		s.Require().NoError(err)
 	}
 
@@ -1494,7 +1607,7 @@ func (s *KeeperTestSuite) TestAppendForecastWithResetActiveForecasters() {
 
 	nonce.BlockHeight++
 	for _, forecast := range allForecasts.Forecasts {
-		err = k.AppendForecast(ctx, topic, nonce.BlockHeight, forecast, params.MaxTopForecastersToReward)
+		_, err = k.AppendForecast(ctx, topic, nonce.BlockHeight, forecast, params.MaxTopForecastersToReward)
 		s.Require().NoError(err)
 	}
 
@@ -1631,7 +1744,7 @@ func (s *KeeperTestSuite) TestRemoveInference() {
 // id space, and enforces SINGLE/RequireUnity rules. CloseWorkerNonce later
 // filters that temporary ELR and remaps active vectors into final compact ids.
 //
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestNormalizeInputInference() {
 	type labeledInput struct {
 		label string
@@ -1839,7 +1952,7 @@ func (s *KeeperTestSuite) TestNormalizeInputInference() {
 // always starts from a fresh (empty) registry, so len(registry.Labels) there
 // equals the submission's own label count and never exercises this path.
 //
-//nolint:exhaustruct // proto input structs omit optional ExtraData/Proof fields
+//nolint:exhaustruct_v5 // proto input structs omit optional ExtraData/Proof fields
 func (s *KeeperTestSuite) TestNormalizeInputInferenceDenseMultiAgainstPreGrownRegistry() {
 	s.SetupTest()
 	ctx := s.Ctx()
@@ -1912,13 +2025,13 @@ func (s *KeeperTestSuite) TestNormalizeInputInferenceDenseMultiAgainstPreGrownRe
 // that filters the temporary ELR to active non-default labels and remaps dense
 // vectors into compact final ids.
 //
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestCompactRegistryAndRemapInferences() {
 	topic := types.Topic{
 		Id:                1,
 		OutputArity:       types.TopicOutputArity_TOPIC_OUTPUT_ARITY_MULTI,
 		LabelDefaultValue: alloraMath.ZeroDec(),
-	} //nolint:exhaustruct
+	} //nolint:exhaustruct_v5
 	nonce := types.BlockHeight(7)
 	maxLabelBytes := types.DefaultParams().MaxCanonicalLabelByteLength
 	tempRegistry := types.EpochLabelRegistry{
@@ -2045,13 +2158,13 @@ func (s *KeeperTestSuite) TestCompactRegistryAndRemapInferences() {
 // the topic LabelDefaultValue otherwise. This is the common production path and
 // is not covered by TestCompactRegistryAndRemapInferences (MULTI-only).
 //
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func (s *KeeperTestSuite) TestCompactRegistryAndRemapInferencesSingleArity() {
 	topic := types.Topic{
 		Id:                1,
 		OutputArity:       types.TopicOutputArity_TOPIC_OUTPUT_ARITY_SINGLE,
 		LabelDefaultValue: alloraMath.MustNewDecFromString("9"),
-	} //nolint:exhaustruct
+	} //nolint:exhaustruct_v5
 	nonce := types.BlockHeight(7)
 	maxLabelBytes := types.DefaultParams().MaxCanonicalLabelByteLength
 	// The temporary registry is irrelevant to the SINGLE output: the branch
@@ -2709,7 +2822,7 @@ func epochLabelNames(labels []*types.TopicLabel) []string {
 // registry, which pins the atomicity invariant: a mid-batch error must not
 // leave partial growth in state.
 //
-//nolint:exhaustruct // table-driven cases intentionally set only the fields each case exercises
+//nolint:exhaustruct_v5 // table-driven cases intentionally set only the fields each case exercises
 func (s *KeeperTestSuite) TestRegisterEpochLabels_BatchBehavior() {
 	nonce := types.BlockHeight(7)
 	testCases := []struct {
@@ -2875,7 +2988,7 @@ func (s *KeeperTestSuite) TestRegisterEpochLabels_BatchBehavior() {
 // TestRegisterEpochLabels_InputValidation covers the early validation branches
 // that return before any state is read or written.
 //
-//nolint:exhaustruct // table-driven cases intentionally set only the fields each case exercises
+//nolint:exhaustruct_v5 // table-driven cases intentionally set only the fields each case exercises
 func (s *KeeperTestSuite) TestRegisterEpochLabels_InputValidation() {
 	validNonce := types.BlockHeight(7)
 	testCases := []struct {

@@ -12,6 +12,7 @@ import (
 	alloraMath "github.com/allora-network/allora-chain/math"
 	"github.com/allora-network/allora-chain/x/emissions/types"
 
+	abci "github.com/cometbft/cometbft/abci/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/gogoproto/proto"
 	"github.com/stretchr/testify/require"
@@ -797,7 +798,7 @@ func assertEventNetworkInferenceBundle(
 	}
 }
 
-//nolint:exhaustruct
+//nolint:exhaustruct_v5
 func TestValueBundleToEventValueBundleBase(t *testing.T) {
 	const maxInferers = 32
 
@@ -2139,14 +2140,52 @@ func TestEmitNewTopicWeightUpdatedAfterStakeChangeEvent(t *testing.T) {
 	require.Contains(t, val.GetValue(), topicFeeRevenue.String())
 }
 
+func TestEmitNewFundTopicEvent(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+	amount := cosmosMath.NewInt(10)
+	newRevenue := cosmosMath.NewInt(25)
+	types.EmitNewFundTopicEvent(ctx, 1, "allo1funder", amount, newRevenue, types.TopicFundSource_TOPIC_FUND_SOURCE_TOPIC_FUNDING)
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+	event := events[0]
+	require.Equal(t, "emissions.v10.EventFundTopic", event.Type)
+	val, exists := event.GetAttribute("new_revenue")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "25")
+	val, exists = event.GetAttribute("source")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "TOPIC_FUND_SOURCE_TOPIC_FUNDING")
+}
+
+// A pre-upgrade EventFundTopic has no new_revenue or source attribute.
+// The missing total stays nil. The missing source is the zero enum value.
+func TestParsePreUpgradeFundTopicEvent(t *testing.T) {
+	parsed, err := sdk.ParseTypedEvent(abci.Event{
+		Type: "emissions.v10.EventFundTopic",
+		Attributes: []abci.EventAttribute{
+			{Key: "topic_id", Value: "1", Index: false},
+			{Key: "funder", Value: `"allo1funder"`, Index: false},
+			{Key: "amount", Value: `"10"`, Index: false},
+		},
+	})
+	require.NoError(t, err)
+	fund, ok := parsed.(*types.EventFundTopic)
+	require.True(t, ok)
+	require.Equal(t, uint64(1), fund.TopicId)
+	require.Equal(t, "allo1funder", fund.Funder)
+	require.True(t, fund.Amount.Equal(cosmosMath.NewInt(10)))
+	require.True(t, fund.NewRevenue.IsNil())
+	require.Equal(t, types.TopicFundSource_TOPIC_FUND_SOURCE_UNSPECIFIED, fund.Source)
+}
+
 func TestEmitNewTopicFeeRevenueDrippedEvent(t *testing.T) {
 	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
 	topicId := uint64(1)
 	oldRevenue := cosmosMath.NewInt(1000)
 	newRevenue := cosmosMath.NewInt(950)
-	dripAmount := cosmosMath.NewInt(50)
 
-	types.EmitNewTopicFeeRevenueDrippedEvent(ctx, topicId, oldRevenue, newRevenue, dripAmount)
+	types.EmitNewTopicFeeRevenueDrippedEvent(ctx, topicId, oldRevenue, newRevenue)
 
 	events := ctx.EventManager().Events()
 	require.Len(t, events, 1)
@@ -2233,8 +2272,8 @@ func TestTopicRewardForfeitEventsEmitZeroAmount(t *testing.T) {
 		name  string
 		event proto.Message
 	}{
-		{"no reward nonce", types.NewTopicRewardForfeitedNoRewardNonceEventBase(1, 940, cosmosMath.ZeroInt())},
-		{"distribution failed", types.NewTopicRewardForfeitedDistributionFailedEventBase(1, 940, 930, cosmosMath.ZeroInt())},
+		{"no reward nonce", types.NewTopicRewardForfeitedEventBase(1, 940, types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE, 0, cosmosMath.ZeroInt())},
+		{"distribution failed", types.NewTopicRewardForfeitedEventBase(1, 940, types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED, 930, cosmosMath.ZeroInt())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2247,4 +2286,247 @@ func TestTopicRewardForfeitEventsEmitZeroAmount(t *testing.T) {
 			require.Equal(t, `"0"`, amount.GetValue())
 		})
 	}
+}
+
+// The reward nonce is part of the forfeit event only for a failed distribution;
+// the constructor drops it for every other reason.
+func TestNewTopicRewardForfeitedEventBaseKeepsRewardNonceOnlyForDistributionFailed(t *testing.T) {
+	tests := []struct {
+		reason types.TopicRewardForfeitReason
+		want   int64
+	}{
+		{types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_UNSPECIFIED, 0},
+		{types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE, 0},
+		{types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NONCE_READ_FAILED, 0},
+		{types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED, 930},
+	}
+	for _, tt := range tests {
+		t.Run(tt.reason.String(), func(t *testing.T) {
+			event, ok := types.NewTopicRewardForfeitedEventBase(1, 940, tt.reason, 930, cosmosMath.NewInt(5)).(*types.EventTopicRewardForfeited)
+			require.True(t, ok)
+			require.Equal(t, tt.want, event.RewardNonce)
+			require.Equal(t, tt.reason, event.Reason)
+			require.Equal(t, int64(940), event.Epoch)
+		})
+	}
+}
+
+func TestEmitNewInsertInfererPayloadEventWithAdmissionOutcome(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+	// Only the fields read by the insert-payload event helper are populated.
+	bundle := &types.InputWorkerDataBundle{ //nolint:exhaustruct_v5
+		Worker:  "worker1",
+		Nonce:   &types.Nonce{BlockHeight: 10},
+		TopicId: 1,
+		InferenceForecastsBundle: &types.InputInferenceForecastBundle{ //nolint:exhaustruct_v5
+			Inference: &types.InputInference{ //nolint:exhaustruct_v5
+				Inferer:     "worker1",
+				TopicId:     1,
+				BlockHeight: 10,
+				Value:       mustNewBoundedExp40DecForEvents(t, "1.23"),
+			},
+		},
+	}
+
+	types.EmitNewInsertInfererPayloadEvent(ctx, bundle, types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED)
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	event := events[0]
+	require.Equal(t, "emissions.v10.EventInsertInfererPayload", event.Type)
+
+	val, exists := event.GetAttribute("admission_outcome")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "NOT_ADMITTED")
+}
+
+func TestEmitNewInsertInfererPayloadEventEmitsUnspecifiedAdmissionOutcome(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+	// Only the fields read by the insert-payload event helper are populated.
+	bundle := &types.InputWorkerDataBundle{ //nolint:exhaustruct_v5
+		Worker:  "worker1",
+		Nonce:   &types.Nonce{BlockHeight: 10},
+		TopicId: 1,
+		InferenceForecastsBundle: &types.InputInferenceForecastBundle{ //nolint:exhaustruct_v5
+			Inference: &types.InputInference{ //nolint:exhaustruct_v5
+				Inferer:     "worker1",
+				TopicId:     1,
+				BlockHeight: 10,
+				Value:       mustNewBoundedExp40DecForEvents(t, "1.23"),
+			},
+		},
+	}
+
+	types.EmitNewInsertInfererPayloadEvent(ctx, bundle, types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED)
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	// A zero-valued admission_outcome is rendered explicitly as
+	// PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED. Events emitted before the field
+	// existed carry no attribute at all; indexers should treat that absent
+	// attribute as the same unknown outcome.
+	val, exists := events[0].GetAttribute("admission_outcome")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED")
+}
+
+// TestParseLegacyInsertInfererPayloadEventAdmissionOutcomeUnspecified decodes
+// an event shaped like one emitted before admission_outcome existed (the
+// attribute is absent) and verifies it surfaces as UNSPECIFIED rather than a
+// concrete outcome.
+func TestParseLegacyInsertInfererPayloadEventAdmissionOutcomeUnspecified(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+	// Only the fields read by the insert-payload event helper are populated.
+	bundle := &types.InputWorkerDataBundle{ //nolint:exhaustruct_v5
+		Worker:  "worker1",
+		Nonce:   &types.Nonce{BlockHeight: 10},
+		TopicId: 1,
+		InferenceForecastsBundle: &types.InputInferenceForecastBundle{ //nolint:exhaustruct_v5
+			Inference: &types.InputInference{ //nolint:exhaustruct_v5
+				Inferer:     "worker1",
+				TopicId:     1,
+				BlockHeight: 10,
+				Value:       mustNewBoundedExp40DecForEvents(t, "1.23"),
+			},
+		},
+	}
+	types.EmitNewInsertInfererPayloadEvent(ctx, bundle, types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_NOT_ADMITTED)
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	// Drop the new attribute to reconstruct a pre-upgrade event, then decode
+	// it through the same path indexers use.
+	var legacy abci.Event
+	legacy.Type = events[0].Type
+	for _, attr := range events[0].Attributes {
+		if attr.Key == "admission_outcome" {
+			continue
+		}
+		legacy.Attributes = append(legacy.Attributes, attr)
+	}
+
+	msg, err := sdk.ParseTypedEvent(legacy)
+	require.NoError(t, err)
+	parsed, ok := msg.(*types.EventInsertInfererPayload)
+	require.True(t, ok)
+	require.Equal(t, types.PayloadAdmissionOutcome_PAYLOAD_ADMISSION_OUTCOME_UNSPECIFIED, parsed.AdmissionOutcome)
+}
+
+func TestEmitNewInferenceEvictedFromActiveSetEvent(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+
+	types.EmitNewInferenceEvictedFromActiveSetEvent(ctx, 1, 10, "evicted1", "evicting2")
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	event := events[0]
+	require.Equal(t, "emissions.v10.EventInferenceEvictedFromActiveSet", event.Type)
+
+	val, exists := event.GetAttribute(AttributeKeyTopicId)
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "1")
+
+	val, exists = event.GetAttribute("nonce")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "10")
+
+	val, exists = event.GetAttribute("evicted_inferer")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "evicted1")
+
+	val, exists = event.GetAttribute("evicting_inferer")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "evicting2")
+}
+
+func TestEmitNewForecastEvictedFromActiveSetEvent(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+
+	types.EmitNewForecastEvictedFromActiveSetEvent(ctx, 1, 10, "evicted1", "evicting2")
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	event := events[0]
+	require.Equal(t, "emissions.v10.EventForecastEvictedFromActiveSet", event.Type)
+
+	val, exists := event.GetAttribute(AttributeKeyTopicId)
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "1")
+
+	val, exists = event.GetAttribute("nonce")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "10")
+
+	val, exists = event.GetAttribute("evicted_forecaster")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "evicted1")
+
+	val, exists = event.GetAttribute("evicting_forecaster")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "evicting2")
+}
+
+func TestEmitNewReputerLossEvictedFromActiveSetEvent(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+
+	types.EmitNewReputerLossEvictedFromActiveSetEvent(ctx, 1, 10, "evicted1", "evicting2")
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	event := events[0]
+	require.Equal(t, "emissions.v10.EventReputerLossEvictedFromActiveSet", event.Type)
+
+	val, exists := event.GetAttribute(AttributeKeyTopicId)
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "1")
+
+	val, exists = event.GetAttribute("nonce")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "10")
+
+	val, exists = event.GetAttribute("evicted_reputer")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "evicted1")
+
+	val, exists = event.GetAttribute("evicting_reputer")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "evicting2")
+}
+
+func TestEmitNewReputerSubmissionRetiredEvent(t *testing.T) {
+	ctx := sdk.Context{}.WithEventManager(sdk.NewEventManager())
+
+	types.EmitNewReputerSubmissionRetiredEvent(ctx, 1, 10, "reputer1")
+
+	events := ctx.EventManager().Events()
+	require.Len(t, events, 1)
+
+	event := events[0]
+	require.Equal(t, "emissions.v10.EventReputerSubmissionRetired", event.Type)
+
+	val, exists := event.GetAttribute(AttributeKeyTopicId)
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "1")
+
+	val, exists = event.GetAttribute("nonce")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "10")
+
+	val, exists = event.GetAttribute("reputer")
+	require.True(t, exists)
+	require.Contains(t, val.GetValue(), "reputer1")
+}
+
+// mustNewBoundedExp40DecForEvents builds a BoundedExp40Dec for event tests.
+func mustNewBoundedExp40DecForEvents(t *testing.T, s string) alloraMath.BoundedExp40Dec {
+	t.Helper()
+	dec, err := alloraMath.NewBoundedExp40DecFromString(s)
+	require.NoError(t, err)
+	return dec
 }

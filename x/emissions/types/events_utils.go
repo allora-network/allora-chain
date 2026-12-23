@@ -129,18 +129,19 @@ func groupOneOutInfererForecaster(
 	return out
 }
 
-func NewInsertInfererPayloadEventBase(bundle *InputWorkerDataBundle) proto.Message {
+func NewInsertInfererPayloadEventBase(bundle *InputWorkerDataBundle, admissionOutcome PayloadAdmissionOutcome) proto.Message {
 	return &EventInsertInfererPayload{
-		Inferer:   bundle.Worker,
-		Nonce:     bundle.Nonce.BlockHeight,
-		TopicId:   bundle.TopicId,
-		Value:     bundle.InferenceForecastsBundle.Inference.Value,
-		Values:    bundle.InferenceForecastsBundle.Inference.Values,
-		ExtraData: bundle.InferenceForecastsBundle.Inference.ExtraData,
+		Inferer:          bundle.Worker,
+		Nonce:            bundle.Nonce.BlockHeight,
+		TopicId:          bundle.TopicId,
+		Value:            bundle.InferenceForecastsBundle.Inference.Value,
+		Values:           bundle.InferenceForecastsBundle.Inference.Values,
+		ExtraData:        bundle.InferenceForecastsBundle.Inference.ExtraData,
+		AdmissionOutcome: admissionOutcome,
 	}
 }
 
-func NewInsertForecasterPayloadEventBase(bundle *WorkerDataBundle) proto.Message {
+func NewInsertForecasterPayloadEventBase(bundle *WorkerDataBundle, admissionOutcome PayloadAdmissionOutcome) proto.Message {
 	infererAddresses := make([]string, 0, len(bundle.InferenceForecastsBundle.Forecast.ForecastElements))
 	infererValues := make([]alloraMath.Dec, 0, len(bundle.InferenceForecastsBundle.Forecast.ForecastElements))
 	for _, infVal := range bundle.InferenceForecastsBundle.Forecast.ForecastElements {
@@ -154,6 +155,25 @@ func NewInsertForecasterPayloadEventBase(bundle *WorkerDataBundle) proto.Message
 		InfererAddresses: infererAddresses,
 		InfererValues:    infererValues,
 		ExtraData:        bundle.InferenceForecastsBundle.Forecast.ExtraData,
+		AdmissionOutcome: admissionOutcome,
+	}
+}
+
+func NewInferenceEvictedFromActiveSetEventBase(topicId TopicId, nonce BlockHeight, evictedInferer, evictingInferer string) proto.Message {
+	return &EventInferenceEvictedFromActiveSet{
+		TopicId:         topicId,
+		Nonce:           nonce,
+		EvictedInferer:  evictedInferer,
+		EvictingInferer: evictingInferer,
+	}
+}
+
+func NewForecastEvictedFromActiveSetEventBase(topicId TopicId, nonce BlockHeight, evictedForecaster, evictingForecaster string) proto.Message {
+	return &EventForecastEvictedFromActiveSet{
+		TopicId:            topicId,
+		Nonce:              nonce,
+		EvictedForecaster:  evictedForecaster,
+		EvictingForecaster: evictingForecaster,
 	}
 }
 
@@ -225,17 +245,35 @@ func NewRewardDelegateStakeEventBase(topicId TopicId, reputer, delegator string,
 	}
 }
 
-func NewInsertReputerPayloadEventBase(bundle *LossBundle) proto.Message {
+func NewInsertReputerPayloadEventBase(bundle *LossBundle, admissionOutcome PayloadAdmissionOutcome) proto.Message {
 	return &EventInsertReputerPayload{
-		TopicId: bundle.TopicId,
-		Nonce:   bundle.ReputerRequestNonce.ReputerNonce.BlockHeight,
-		Reputer: bundle.Reputer,
-		Bundle:  ValueBundleToEventValueBundleBase(bundle),
+		TopicId:          bundle.TopicId,
+		Nonce:            bundle.ReputerRequestNonce.ReputerNonce.BlockHeight,
+		Reputer:          bundle.Reputer,
+		Bundle:           ValueBundleToEventValueBundleBase(bundle),
+		AdmissionOutcome: admissionOutcome,
+	}
+}
+
+func NewReputerLossEvictedFromActiveSetEventBase(topicId TopicId, nonce BlockHeight, evictedReputer, evictingReputer string) proto.Message {
+	return &EventReputerLossEvictedFromActiveSet{
+		TopicId:         topicId,
+		Nonce:           nonce,
+		EvictedReputer:  evictedReputer,
+		EvictingReputer: evictingReputer,
+	}
+}
+
+func NewReputerSubmissionRetiredEventBase(topicId TopicId, nonce BlockHeight, reputer string) proto.Message {
+	return &EventReputerSubmissionRetired{
+		TopicId: topicId,
+		Nonce:   nonce,
+		Reputer: reputer,
 	}
 }
 
 func ValueBundleToEventValueBundleBase(bundle *ValueBundle) *EventValueBundle {
-	//nolint:exhaustruct
+	//nolint:exhaustruct_v5
 	evb := &EventValueBundle{
 		ExtraData:     bundle.ExtraData,
 		CombinedValue: clampDec(bundle.CombinedValue),
@@ -358,11 +396,13 @@ func NewWorkerUnregisteredEventBase(topicId TopicId, worker string) proto.Messag
 	}
 }
 
-func NewFundTopicEventBase(topicId TopicId, funder string, amount math.Int) proto.Message {
+func NewFundTopicEventBase(topicId TopicId, funder string, amount, newRevenue math.Int, source TopicFundSource) proto.Message {
 	return &EventFundTopic{
-		TopicId: topicId,
-		Funder:  funder,
-		Amount:  amount,
+		TopicId:    topicId,
+		Funder:     funder,
+		Amount:     amount,
+		NewRevenue: newRevenue,
+		Source:     source,
 	}
 }
 
@@ -491,6 +531,44 @@ func NewTopicReputerWhitelistAddedEventBase(topicId TopicId, address string) pro
 
 func NewTopicReputerWhitelistRemovedEventBase(topicId TopicId, address string) proto.Message {
 	return &EventTopicReputerWhitelistRemoved{
+		TopicId: topicId,
+		Address: address,
+	}
+}
+
+func NewGlobalForecasterWhitelistAddedEventBase(address string) proto.Message {
+	return &EventGlobalForecasterWhitelistAdded{
+		Address: address,
+	}
+}
+
+func NewGlobalForecasterWhitelistRemovedEventBase(address string) proto.Message {
+	return &EventGlobalForecasterWhitelistRemoved{
+		Address: address,
+	}
+}
+
+func NewTopicForecasterWhitelistEnabledEventBase(topicId TopicId) proto.Message {
+	return &EventTopicForecasterWhitelistEnabled{
+		TopicId: topicId,
+	}
+}
+
+func NewTopicForecasterWhitelistDisabledEventBase(topicId TopicId) proto.Message {
+	return &EventTopicForecasterWhitelistDisabled{
+		TopicId: topicId,
+	}
+}
+
+func NewTopicForecasterWhitelistAddedEventBase(topicId TopicId, address string) proto.Message {
+	return &EventTopicForecasterWhitelistAdded{
+		TopicId: topicId,
+		Address: address,
+	}
+}
+
+func NewTopicForecasterWhitelistRemovedEventBase(topicId TopicId, address string) proto.Message {
+	return &EventTopicForecasterWhitelistRemoved{
 		TopicId: topicId,
 		Address: address,
 	}
@@ -837,12 +915,15 @@ func NewTopicWeightUpdatedAfterStakeChangeEventBase(topicId TopicId, newWeight a
 	}
 }
 
-func NewTopicFeeRevenueDrippedEventBase(topicId TopicId, oldRevenue math.Int, newRevenue math.Int, dripAmount math.Int) proto.Message {
+// NewTopicFeeRevenueDrippedEventBase builds the event from the topic's revenue
+// before and after the drip. The drip amount is their difference, so the three
+// numbers the event carries always reconcile.
+func NewTopicFeeRevenueDrippedEventBase(topicId TopicId, oldRevenue math.Int, newRevenue math.Int) proto.Message {
 	return &EventTopicFeeRevenueDripped{
 		TopicId:    topicId,
 		OldRevenue: oldRevenue,
 		NewRevenue: newRevenue,
-		DripAmount: dripAmount,
+		DripAmount: oldRevenue.Sub(newRevenue),
 	}
 }
 
@@ -881,18 +962,17 @@ func NewReputerSubmissionWindowClosedEventBase(topicId TopicId, nonceBlockHeight
 	}
 }
 
-func NewTopicRewardForfeitedNoRewardNonceEventBase(topicId TopicId, epoch int64, amount math.Int) proto.Message {
-	return &EventTopicRewardForfeitedNoRewardNonce{
-		TopicId: topicId,
-		Epoch:   epoch,
-		Amount:  amount,
+// NewTopicRewardForfeitedEventBase builds the forfeit event. rewardNonce is kept
+// only for TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED and is zero for every
+// other reason.
+func NewTopicRewardForfeitedEventBase(topicId TopicId, epoch int64, reason TopicRewardForfeitReason, rewardNonce int64, amount math.Int) proto.Message {
+	if reason != TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_DISTRIBUTION_FAILED {
+		rewardNonce = 0
 	}
-}
-
-func NewTopicRewardForfeitedDistributionFailedEventBase(topicId TopicId, epoch int64, rewardNonce int64, amount math.Int) proto.Message {
-	return &EventTopicRewardForfeitedDistributionFailed{
+	return &EventTopicRewardForfeited{
 		TopicId:     topicId,
 		Epoch:       epoch,
+		Reason:      reason,
 		RewardNonce: rewardNonce,
 		Amount:      amount,
 	}
