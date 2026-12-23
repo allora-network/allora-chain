@@ -36,18 +36,7 @@ jobs:
       # go-vuln-scan.yml) use the same patch. A floating minor would pick
       # up a later 1.26 release on its own.
       go_version: '1.26.11'
-      # CGO disabled to match the rest of the CI matrix (golangci-lint.yml,
-      # format_and_test.yml, goreleaser.yml) and the release-build
-      # toolchain (.goreleaser.yaml sets CGO_ENABLED=0 per-build).
-      # Investigation while resolving PR #952 confirmed CGO is not
-      # actually required by this module (re-checked after the Go 1.26
-      # bump on dev):
-      #   - `rg -i 'wasmvm|libwasmvm|cosmwasm' go.mod go.sum` → 0 matches
-      #   - `rg -l 'import\s+"C"' --type go` → 0 matches
-      # The earlier "cosmwasm/wasmvm requires CGO" justification was
-      # incorrect (cubic-dev-ai P3 + xmariachi feedback on PR #952).
-      # If a future dep legitimately requires CGO, flip to '1' here AND
-      # in the env blocks of the workflows above so the matrix stays
-      # aligned. Removal of cgo state for the wasmvm-free runtime is
-      # also tracked in ENGN-8441.
+      # This module builds without cgo. Keep this value the same as
+      # CGO_ENABLED in format_and_test.yml, golangci-lint.yml and
+      # goreleaser.yml.
       cgo_enabled: '0'

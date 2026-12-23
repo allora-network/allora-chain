@@ -8,16 +8,11 @@ on:
 permissions:
   contents: write
 
-# Shai-Hulud defense: pin module integrity for every `go` invocation in this
-# workflow (goreleaser shells out to `go build`). Mirrors the GOPROXY / GOSUMDB
-# / GOFLAGS env exported by the reusable hardened-install workflow in
-# go-hardened.yml. CGO_ENABLED=0 matches .goreleaser.yaml's per-build env
-# (netgo + pebbledb + ledger tags compile pure-Go); no source in this repo
-# does `import "C"` and no transitive dep (no wasmvm/libwasmvm/cosmwasm in
-# go.mod or go.sum) forces CGO. go-hardened.yml is now aligned to
-# cgo_enabled='0'; revisit all four CGO_ENABLED values together if a
-# CGO-linking dep is reintroduced (ENGN-8441 tracks the broader wasmvm
-# question).
+# Pins the module proxy and checksum database and keeps go.mod read-only for
+# every `go` invocation in this workflow, including the `go build` that
+# goreleaser runs. CGO_ENABLED matches the per-build value in
+# .goreleaser.yaml; keep it the same in format_and_test.yml,
+# golangci-lint.yml and go-hardened.yml.
 env:
   GOPROXY: "https://proxy.golang.org,direct"
   GOSUMDB: "sum.golang.org"
