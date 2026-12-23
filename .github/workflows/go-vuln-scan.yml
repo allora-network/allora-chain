@@ -32,7 +32,7 @@ jobs:
     with:
       # Matches go.mod's toolchain directive and the pin used by
       # go-hardened.yml / go-install-hardened.yml.
-      go_version: '1.23.5'
+      go_version: '1.26.11'
       fail_on_findings: true
     secrets:
       slack_webhook_url: ${{ secrets.SLACK_SECURITY_WEBHOOK }}
