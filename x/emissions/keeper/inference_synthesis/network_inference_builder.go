@@ -278,13 +278,13 @@ func calcForecastImpliedInferenceWithoutInferer(
 	withhold bool,
 ) (inference *emissions.Inference, found bool, err error) {
 	// Filter out the inferer we want to withhold; without withholding every
-	// inferer is kept, so size the slice for the full set.
+	// inferer is kept, so size the slice and map for the full set.
 	filteredCapacity := len(args.Inferers)
 	if withhold {
 		filteredCapacity--
 	}
 	filteredInferers := make([]Inferer, 0, filteredCapacity)
-	filteredInfererToInference := make(map[Inferer]*emissions.Inference, len(args.InfererToInference)-1)
+	filteredInfererToInference := make(map[Inferer]*emissions.Inference, filteredCapacity)
 
 	for _, inferer := range args.Inferers {
 		if withhold && inferer == withheldInferer {
