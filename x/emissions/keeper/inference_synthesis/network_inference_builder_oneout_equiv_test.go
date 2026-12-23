@@ -920,6 +920,11 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalenceRandomized(t *testi
 			}
 		}
 
+		// Forecasted losses span zero to twice the network loss, so derived
+		// regrets (network loss minus forecasted loss) take both signs.
+		networkLossMicros := int64(100+rng.Intn(900))*1000000 + int64(rng.Intn(1000000))
+		spec.networkCombinedLoss = decPtr(formatMicros(networkLossMicros))
+
 		spec.forecasts = make(map[string][][2]string, numForecasters)
 		for _, forecaster := range forecasters {
 			forecastSize := rng.Intn(numInferers + 1)
@@ -931,7 +936,7 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalenceRandomized(t *testi
 			for i := 0; i < forecastSize; i++ {
 				elements = append(elements, [2]string{
 					inferers[perm[i]],
-					fmt.Sprintf("%d.%06d", rng.Intn(100), rng.Intn(1000000)),
+					formatMicros(rng.Int63n(2*networkLossMicros + 1)),
 				})
 			}
 			spec.forecasts[forecaster] = elements
@@ -951,14 +956,22 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalenceRandomized(t *testi
 		spec.inferers = inferers
 		spec.forecasters = forecasters
 		spec.allInferersAreNew = rng.Intn(4) == 0
-		spec.networkCombinedLoss = decPtr(fmt.Sprintf("%d.%06d", 100+rng.Intn(900), rng.Intn(1000000)))
 		if rng.Intn(3) == 0 {
 			spec.regretScalePlusEpsilon = decPtr(fmt.Sprintf("0.%06d", 1+rng.Intn(999999)))
 		}
 
 		args := buildOneOutArgsFromSpec(spec)
+
+		var expectedWarnings []oneOutPairWarning
+		args.Logger = pairWarningCapturingLogger{Logger: log.NewNopLogger(), warnings: &expectedWarnings}
 		expected, expectedErr := getOneOutInfererForecastImpliedInferencesReference(args)
+
+		var actualWarnings []oneOutPairWarning
+		args.Logger = pairWarningCapturingLogger{Logger: log.NewNopLogger(), warnings: &actualWarnings}
 		actual, actualErr := inferencesynthesis.GetOneOutInfererForecastImpliedInferences(args)
+
+		require.Equal(t, expectedWarnings, actualWarnings,
+			"trial %d: pair warnings differ in count, order, message, forecaster, withheld inferer, or error", trial)
 		require.Equal(t, expectedErr == nil, actualErr == nil,
 			"trial %d: error presence mismatch: reference=%v optimized=%v", trial, expectedErr, actualErr)
 		if expectedErr != nil {
@@ -967,6 +980,12 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalenceRandomized(t *testi
 		}
 		requireEqualOneOutForecasterValues(t, expected, actual)
 	}
+}
+
+// formatMicros renders a non-negative amount of millionths as a decimal string
+// with exactly six fractional digits.
+func formatMicros(micros int64) string {
+	return fmt.Sprintf("%d.%06d", micros/1000000, micros%1000000)
 }
 
 // calcInvocationCountingLogger counts how many times CalcForecastImpliedInferences is
