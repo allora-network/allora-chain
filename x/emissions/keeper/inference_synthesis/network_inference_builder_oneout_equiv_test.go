@@ -408,18 +408,23 @@ type pairWarningCapturingLogger struct {
 
 func (l pairWarningCapturingLogger) Warn(msg string, keyVals ...interface{}) {
 	if msg == oneOutPairWarningMsg {
-		warning := oneOutPairWarning{msg: msg}
+		var forecaster, withheldInferer, errText string
 		for i := 0; i+1 < len(keyVals); i += 2 {
 			switch keyVals[i] {
 			case "forecaster":
-				warning.forecaster = fmt.Sprint(keyVals[i+1])
+				forecaster = fmt.Sprint(keyVals[i+1])
 			case "withheldInferer":
-				warning.withheldInferer = fmt.Sprint(keyVals[i+1])
+				withheldInferer = fmt.Sprint(keyVals[i+1])
 			case "error":
-				warning.errText = fmt.Sprint(keyVals[i+1])
+				errText = fmt.Sprint(keyVals[i+1])
 			}
 		}
-		*l.warnings = append(*l.warnings, warning)
+		*l.warnings = append(*l.warnings, oneOutPairWarning{
+			msg:             msg,
+			forecaster:      forecaster,
+			withheldInferer: withheldInferer,
+			errText:         errText,
+		})
 	}
 	l.Logger.Warn(msg, keyVals...)
 }
