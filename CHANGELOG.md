@@ -113,6 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* [#1060](https://github.com/allora-network/allora-chain/pull/1060) A topic whose reward nonce can't be read now logs at error with the topic id and the read error. The reward still goes to the ecosystem account and `EventTopicRewardForfeited` still reports `NONCE_READ_FAILED`. A topic with no reward nonce keeps its info line.
 * [#1008](https://github.com/allora-network/allora-chain/pull/1008) Fix `Simulate` under-reporting gas by ~31% on the feemarket fee path (fee handling no-ops in simulation), which caused out-of-gas on standard txs; compensation is simulate-only, deliver gas unchanged.
 * [#1000](https://github.com/allora-network/allora-chain/pull/1000) Fix bug on accumulated topic weight sum which could drift when unstaking from an inactive topic.
 * [#1002](https://github.com/allora-network/allora-chain/pull/1002) Fix epoch-end topic reactivation bookkeeping: a refused reschedule now fully inactivates the topic instead of leaving it in the active set without a schedule, so its weight is not double-counted on a later activation. Migration fixes potential misalignment.
