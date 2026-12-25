@@ -69,7 +69,8 @@ func newRewardLogs() rewardLogs {
 	return rewardLogs{buf: buf, logger: log.NewLogger(buf, log.OutputJSONOption(), log.ColorOption(false))}
 }
 
-// lines returns the decoded log lines with the given level and message.
+// lines returns the decoded log lines with the given level and message; an
+// empty message matches every line at that level.
 func (r rewardLogs) lines(s *RewardsTestSuite, level, message string) []map[string]any {
 	out := make([]map[string]any, 0)
 	for _, raw := range bytes.Split(r.buf.Bytes(), []byte("\n")) {
@@ -78,7 +79,7 @@ func (r rewardLogs) lines(s *RewardsTestSuite, level, message string) []map[stri
 		}
 		line := make(map[string]any)
 		s.Require().NoError(json.Unmarshal(raw, &line), "log line %q", raw)
-		if line["level"] == level && line["message"] == message {
+		if line["level"] == level && (message == "" || line["message"] == message) {
 			out = append(out, line)
 		}
 	}
@@ -201,9 +202,9 @@ func (s *RewardsTestSuite) runNoRewardNonceForfeit(emission int64) (*types.Event
 	})
 	s.Require().NoError(err)
 
-	// A missing nonce is normal operation: logged at info, never at error.
+	// A missing nonce is normal operation: logged at info, with nothing at error.
 	s.Require().Len(logs.lines(s, "info", logNoRewardNonce), 1)
-	s.Require().Empty(logs.lines(s, "error", logNonceReadFailed))
+	s.Require().Empty(logs.lines(s, "error", ""))
 
 	noNonceEvents := forfeitEvents(em, types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE)
 	s.Require().Len(noNonceEvents, 1)

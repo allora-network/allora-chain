@@ -134,7 +134,7 @@ func EmitRewards(args EmitRewardsArgs) error {
 			// return reward to ecosystem account
 			moved, err := args.K.GetBankingKeeper().MoveCoinsFromAlloraRewardsToEcosystem(args.Ctx, *topicRewards[topicId])
 			if err != nil {
-				Logger(args.Ctx).Error("Failed to move coins from allora rewards to ecosystem", "topicId", topicId, "error", err)
+				Logger(args.Ctx).Error("Failed to move coins from allora rewards to ecosystem", "topicId", topicId, "error", err, "nonceReadError", nonceErr)
 				panic(err)
 			}
 			// A read error is not "no reward nonce": the coins move the same way,
