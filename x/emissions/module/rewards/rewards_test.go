@@ -1,12 +1,15 @@
 package rewards_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"cosmossdk.io/collections"
+	"cosmossdk.io/log"
 	cosmosMath "cosmossdk.io/math"
 	abci "github.com/cometbft/cometbft/abci/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
@@ -54,6 +57,38 @@ func typedEvents[T any](em sdk.EventManagerI) []T {
 	}
 	return out
 }
+
+// rewardLogs is a JSON logger for one EmitRewards call and the buffer it writes to.
+type rewardLogs struct {
+	buf    *bytes.Buffer
+	logger log.Logger
+}
+
+func newRewardLogs() rewardLogs {
+	buf := &bytes.Buffer{}
+	return rewardLogs{buf: buf, logger: log.NewLogger(buf, log.OutputJSONOption(), log.ColorOption(false))}
+}
+
+// lines returns the decoded log lines with the given level and message.
+func (r rewardLogs) lines(s *RewardsTestSuite, level, message string) []map[string]any {
+	out := make([]map[string]any, 0)
+	for _, raw := range bytes.Split(r.buf.Bytes(), []byte("\n")) {
+		if len(bytes.TrimSpace(raw)) == 0 {
+			continue
+		}
+		line := make(map[string]any)
+		s.Require().NoError(json.Unmarshal(raw, &line), "log line %q", raw)
+		if line["level"] == level && line["message"] == message {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+const (
+	logNoRewardNonce   = "Topic has no valid reward nonce, skipping"
+	logNonceReadFailed = "Failed to read topic reward nonce, reward forfeited to ecosystem"
+)
 
 func TestRewardsTestSuite(t *testing.T) {
 	suite.Run(t, &RewardsTestSuite{
@@ -154,8 +189,9 @@ func (s *RewardsTestSuite) runNoRewardNonceForfeit(emission int64) (*types.Event
 	s.Require().NoError(err)
 	weight := alloraMath.NewDecFromInt64(1)
 	em := sdk.NewEventManager()
+	logs := newRewardLogs()
 	err = rewards.EmitRewards(rewards.EmitRewardsArgs{
-		Ctx:          s.Ctx().WithEventManager(em),
+		Ctx:          s.Ctx().WithEventManager(em).WithLogger(logs.logger),
 		K:            *s.EmissionsKeeper(),
 		ModuleParams: moduleParams,
 		BlockHeight:  topic.EpochLastEnded,
@@ -164,6 +200,10 @@ func (s *RewardsTestSuite) runNoRewardNonceForfeit(emission int64) (*types.Event
 		TotalRevenue: cosmosMath.NewInt(1000),
 	})
 	s.Require().NoError(err)
+
+	// A missing nonce is normal operation: logged at info, never at error.
+	s.Require().Len(logs.lines(s, "info", logNoRewardNonce), 1)
+	s.Require().Empty(logs.lines(s, "error", logNonceReadFailed))
 
 	noNonceEvents := forfeitEvents(em, types.TopicRewardForfeitReason_TOPIC_REWARD_FORFEIT_REASON_NO_REWARD_NONCE)
 	s.Require().Len(noNonceEvents, 1)
@@ -1867,8 +1907,9 @@ func (s *RewardsTestSuite) TestEmitRewardsNonceReadFailedForfeitsAndReportsReadF
 	s.Require().NoError(err)
 	weight := alloraMath.NewDecFromInt64(1)
 	em := sdk.NewEventManager()
+	logs := newRewardLogs()
 	s.Require().NoError(rewards.EmitRewards(rewards.EmitRewardsArgs{
-		Ctx:          s.Ctx().WithEventManager(em),
+		Ctx:          s.Ctx().WithEventManager(em).WithLogger(logs.logger),
 		K:            *s.EmissionsKeeper(),
 		ModuleParams: moduleParams,
 		BlockHeight:  topic.EpochLastEnded,
@@ -1889,4 +1930,13 @@ func (s *RewardsTestSuite) TestEmitRewardsNonceReadFailedForfeitsAndReportsReadF
 	s.Require().Equal("33", readFailed[0].Amount.String())
 	s.Require().Equal(readFailed[0].Amount.String(), delta.String(),
 		"the coins move exactly as they do for a missing nonce")
+
+	// The read failure is logged at error with the topic and the read error,
+	// and not as the info line for a missing nonce.
+	errLines := logs.lines(s, "error", logNonceReadFailed)
+	s.Require().Len(errLines, 1)
+	s.Require().Equal("rewards", errLines[0]["module"])
+	s.Require().EqualValues(topic.Id, errLines[0]["topicId"])
+	s.Require().Equal(readErr.Error(), errLines[0]["error"])
+	s.Require().Empty(logs.lines(s, "info", logNoRewardNonce))
 }

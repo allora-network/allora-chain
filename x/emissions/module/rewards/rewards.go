@@ -129,7 +129,8 @@ func EmitRewards(args EmitRewardsArgs) error {
 	for _, topicId := range sortedRewardableTopics {
 		topicRewardNonce, err := args.K.GetTopicKeeper().GetTopicRewardNonce(args.Ctx, topicId)
 		if err != nil || topicRewardNonce == 0 {
-			nonceReadFailed := err != nil
+			nonceErr := err
+			nonceReadFailed := nonceErr != nil
 			// return reward to ecosystem account
 			moved, err := args.K.GetBankingKeeper().MoveCoinsFromAlloraRewardsToEcosystem(args.Ctx, *topicRewards[topicId])
 			if err != nil {
@@ -145,7 +146,11 @@ func EmitRewards(args EmitRewardsArgs) error {
 			types.EmitNewTopicRewardForfeitedEvent(args.Ctx, topicId, epochsLastEnded[topicId], reason, 0, moved)
 			*topicRewards[topicId] = alloraMath.ZeroDec()
 
-			Logger(args.Ctx).Info("Topic has no valid reward nonce, skipping", "topicId", topicId)
+			if nonceReadFailed {
+				Logger(args.Ctx).Error("Failed to read topic reward nonce, reward forfeited to ecosystem", "topicId", topicId, "error", nonceErr)
+			} else {
+				Logger(args.Ctx).Info("Topic has no valid reward nonce, skipping", "topicId", topicId)
+			}
 			continue
 		}
 		// Defer pruning records after rewards payout
