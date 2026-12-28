@@ -64,3 +64,22 @@ func (s *KeeperTestSuite) TestMoveCoinsFromAlloraRewardsToEcosystemNegative() {
 	s.Require().Error(err, "negative amount should return error")
 	s.Require().Contains(err.Error(), "negative")
 }
+
+func (s *KeeperTestSuite) TestBlockedAddrReflectsBankModulePolicy() {
+	bk := s.EmissionsKeeper().GetBankingKeeper()
+
+	for _, moduleName := range []string{
+		authtypes.ModuleName,
+		"bonded_tokens_pool",
+		"not_bonded_tokens_pool",
+		types.AlloraStakingAccountName,
+		types.AlloraRewardsAccountName,
+		types.AlloraPendingRewardForDelegatorAccountName,
+		"distribution",
+	} {
+		s.Require().True(bk.BlockedAddr(authtypes.NewModuleAddress(moduleName)),
+			"expected module account %s to be blocked", moduleName)
+	}
+
+	s.Require().False(bk.BlockedAddr(s.Addrs(0)), "regular account should not be blocked")
+}

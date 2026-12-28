@@ -20,6 +20,9 @@ func (ms msgServer) Register(ctx context.Context, msg *types.RegisterRequest) (_
 	if err != nil {
 		return nil, err
 	}
+	if err = ms.validateOwnerNotBlocked(msg.Owner); err != nil {
+		return nil, err
+	}
 
 	topicExists, err := ms.tk.TopicExists(ctx, msg.TopicId)
 	if err != nil {

@@ -411,11 +411,20 @@ func (s *TestSuite) SetupTest() {
 		params.Bech32PrefixAccAddr,
 		authtypes.NewModuleAddress("gov").String(),
 	)
+	blockedModuleAccounts := map[string]bool{
+		authtypes.NewModuleAddress(authtypes.ModuleName).String():                             true,
+		authtypes.NewModuleAddress("bonded_tokens_pool").String():                             true,
+		authtypes.NewModuleAddress("not_bonded_tokens_pool").String():                         true,
+		authtypes.NewModuleAddress(types.AlloraStakingAccountName).String():                   true,
+		authtypes.NewModuleAddress(types.AlloraRewardsAccountName).String():                   true,
+		authtypes.NewModuleAddress(types.AlloraPendingRewardForDelegatorAccountName).String(): true,
+		authtypes.NewModuleAddress("distribution").String():                                   true,
+	}
 	bankKeeper := bankkeeper.NewBaseKeeper(
 		encCfg.Codec,
 		s.storeServiceBank,
 		accountKeeper,
-		map[string]bool{},
+		blockedModuleAccounts,
 		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
 		log.NewNopLogger(),
 	)
@@ -459,7 +468,7 @@ func (s *TestSuite) SetupTest() {
 	s.emissionsAppModule = emissionsAppModule
 
 	// Fund the rewards account generously
-	s.FundAccount(10000000000, s.accountKeeper.GetModuleAddress(types.AlloraRewardsAccountName))
+	s.MintTokensToModule(types.AlloraRewardsAccountName, cosmosMath.NewInt(10000000000))
 
 	const numAccounts = 50
 

@@ -228,10 +228,9 @@ func getDistributionAndPayoutRewardsToTopicActors(args GetDistributionAndPayoutR
 		for _, payoutErr := range payoutErrors {
 			Logger(args.Ctx).Warn("Failed to pay out rewards", "topicId", args.TopicId, "error", payoutErr)
 		}
-		return alloraMath.ZeroDec(), nil // continue to next topic
 	}
 
-	// Return rewardInTopicToReputers for summation in the main function
+	// Monthly counters use the planned reputer reward even when a payout fails.
 	return rewardInTopicToActors, nil
 }
 
@@ -610,6 +609,7 @@ func emitRewardPayoutFailedEvent(
 // pay out the rewards to the participants
 // this function moves tokens from the rewards module to the participants
 // if it fails to pay a particular participant, it will continue to the next participant
+// returns all payout errors
 func payoutRewards(
 	ctx sdk.Context,
 	k keeper.Keeper,

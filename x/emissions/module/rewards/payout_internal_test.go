@@ -76,11 +76,20 @@ func newPayoutTestFixture(t *testing.T) payoutTestFixture {
 		params.Bech32PrefixAccAddr,
 		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
 	)
+	blockedModuleAccounts := map[string]bool{
+		authtypes.NewModuleAddress(authtypes.ModuleName).String():                             true,
+		authtypes.NewModuleAddress("bonded_tokens_pool").String():                             true,
+		authtypes.NewModuleAddress("not_bonded_tokens_pool").String():                         true,
+		authtypes.NewModuleAddress(types.AlloraStakingAccountName).String():                   true,
+		authtypes.NewModuleAddress(types.AlloraRewardsAccountName).String():                   true,
+		authtypes.NewModuleAddress(types.AlloraPendingRewardForDelegatorAccountName).String(): true,
+		authtypes.NewModuleAddress("distribution").String():                                   true,
+	}
 	bankKeeper := bankkeeper.NewBaseKeeper(
 		cdc,
 		runtime.NewKVStoreService(keyBank),
 		accountKeeper,
-		map[string]bool{},
+		blockedModuleAccounts,
 		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
 		log.NewNopLogger(),
 	)
@@ -182,6 +191,22 @@ func TestPayoutRewardsEmitsFailureReasonPerSite(t *testing.T) {
 				// The rewards module account holds nothing, so the send fails.
 			},
 			actorType: types.ActorType_ACTOR_TYPE_FORECASTER,
+			reason:    types.RewardPayoutFailureReason_REWARD_PAYOUT_FAILURE_REASON_ACCOUNT_SEND,
+		},
+		{
+			name: "account send blocked module owner",
+			reward: types.TaskReward{TopicId: 1, Address: worker,
+				Reward: alloraMath.NewDecFromInt64(10), Type: types.WorkerInferenceRewardType},
+			setup: func(t *testing.T, f payoutTestFixture) {
+				t.Helper()
+				f.fundRewardsAccount(t, cosmosMath.NewInt(1000))
+				blockedOwner := authtypes.NewModuleAddress(types.AlloraRewardsAccountName).String()
+				require.NoError(t, f.keeper.GetWorkerKeeper().InsertWorker(f.ctx, 1, worker, types.OffchainNode{
+					Owner:       blockedOwner,
+					NodeAddress: worker,
+				}))
+			},
+			actorType: types.ActorType_ACTOR_TYPE_INFERER_UNSPECIFIED,
 			reason:    types.RewardPayoutFailureReason_REWARD_PAYOUT_FAILURE_REASON_ACCOUNT_SEND,
 		},
 		{
@@ -309,4 +334,27 @@ func TestPayoutRewardsInclusionCountFailureEmitsNoFailureEvent(t *testing.T) {
 	require.Equal(t, []string{worker}, settled.Addresses)
 	require.Len(t, settled.Rewards, 1)
 	require.True(t, alloraMath.NewDecFromInt64(10).Equal(settled.Rewards[0]), "settled reward %s", settled.Rewards[0])
+}
+
+// When one reputer succeeds and a second reputer fails payout, the error is
+// returned and the successful reputer still receives stake.
+func TestPayoutRewardsPartialReputerFailureStillStakesSuccessfulReputer(t *testing.T) {
+	f := newPayoutTestFixture(t)
+	f.fundRewardsAccount(t, cosmosMath.NewInt(1000))
+	em := sdk.NewEventManager()
+	ctx := f.ctx.WithEventManager(em)
+	nonce := int64(940)
+
+	goodReputer := sdk.AccAddress([]byte("good_reputer________")).String()
+	rewards := []types.TaskReward{
+		{TopicId: 1, Address: goodReputer, Reward: alloraMath.NewDecFromInt64(40), Type: types.ReputerAndDelegatorRewardType},
+		{TopicId: 1, Address: "not-a-bech32-address", Reward: alloraMath.NewDecFromInt64(25), Type: types.ReputerAndDelegatorRewardType},
+	}
+
+	errs := payoutRewards(ctx, f.keeper, rewards, nonce)
+	require.Len(t, errs, 1)
+
+	stake, err := f.keeper.GetStakingKeeper().GetStakeReputerAuthority(ctx, 1, goodReputer)
+	require.NoError(t, err)
+	require.Equal(t, "40", stake.String())
 }
