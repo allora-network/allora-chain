@@ -151,17 +151,16 @@ type GetOneOutInfererForecastImpliedInferencesArgs struct {
 // GetOneOutInfererForecastImpliedInferences calculates what each forecaster's implied inference
 // would be when each inferer is removed from the calculation
 //
-// Withholding an inferer that does not appear in a forecaster's forecast cannot change that
-// forecaster's forecast-implied inference. The forecast-implied pipeline only reads the
-// forecaster's own forecast elements plus the inferences of the inferers those elements name,
-// and every per-forecaster quantity derived from the inferer list (regret scale, max
-// normalized regret, weights) is computed over those same inferers only: inside
-// CalcWeightsGivenWorkers a worker without an entry in the provided regret map contributes
-// nothing to the regret scale or the max normalized regret, and its weight is never read by
-// the weighted accumulation, which iterates the inferers named by the forecast. The one-out
-// value for such a withheld inferer therefore equals the forecaster's base value (nothing
-// withheld) exactly, so the base value is computed at most once per forecaster and reused,
-// while withheld inferers that do appear in the forecast are recomputed individually.
+// Withholding an inferer that does not appear in a forecaster's forecast cannot change the
+// value of that forecaster's forecast-implied inference. The forecast-implied pipeline reads
+// the forecaster's own forecast elements plus the inferences of the inferers those elements
+// name. The inferer list does change, but inside CalcWeightsGivenWorkers a worker without an
+// entry in the provided regret map contributes nothing to the regret scale or the max
+// normalized regret, and its weight is never read by the weighted accumulation, which
+// iterates the inferers named by the forecast. The one-out value for such a withheld inferer
+// therefore equals the forecaster's base value (nothing withheld) whenever the base value can
+// be computed, so the base value is computed at most once per forecaster and reused, while
+// withheld inferers that do appear in the forecast are recomputed individually.
 //
 // The base computation performs every step the direct one-out computation performs, plus
 // one: CalcWeightsGivenWorkers also evaluates the withheld inferer's own zero-regret weight.
@@ -205,8 +204,8 @@ func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpl
 		}
 
 		// Inferers this forecaster submitted forecast elements for. Withholding any
-		// other inferer leaves every input the forecast-implied pipeline reads for
-		// this forecaster unchanged, so the pair's value equals the base value.
+		// other inferer cannot change this forecaster's value, so the pair reuses the
+		// base value unless computing the base fails (see the function comment).
 		forecastedInferers := make(map[Inferer]struct{}, len(forecast.ForecastElements))
 		for _, element := range forecast.ForecastElements {
 			forecastedInferers[element.Inferer] = struct{}{}
@@ -269,8 +268,8 @@ func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpl
 }
 
 // calcForecastImpliedInferenceWithoutInferer computes a single forecaster's forecast-implied
-// inference with one inferer withheld from the inferer list, the inferer maps, and the
-// forecast's elements; with withhold set to false it computes the value over the full
+// inference with one inferer withheld from the inferer list, the inferer-to-inference map,
+// and the forecast's elements; with withhold set to false it computes the value over the full
 // inferer set and the unfiltered forecast. It returns found=false when the forecaster has
 // no implied inference under this withholding — no forecast elements remain after
 // filtering, or the pipeline produced no value for the forecaster — in which case the
