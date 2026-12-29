@@ -495,8 +495,8 @@ func (x Dec) Int64() (int64, error) {
 	return x.dec.Int64()
 }
 
-// Int64 converts x to an int64 or returns an error if x cannot
-// fit precisely into an int64.
+// UInt64 converts x to a uint64, returning an error for NaN, fractional values,
+// or integers outside the uint64 range.
 func (x Dec) UInt64() (uint64, error) {
 	if x.IsNaN() {
 		return 0, errorsmod.Wrap(ErrNaN, "cannot convert NaN to uint64")
@@ -592,8 +592,8 @@ func (x Dec) SdkIntTrim() (sdkmath.Int, error) {
 	return sdkmath.NewIntFromBigInt(&r), nil
 }
 
-// SdkLegacyDec converts Dec to `sdkmath.LegacyDec`, truncating it if necessary.
-// can return nil if the value is not representable in a LegacyDec
+// SdkLegacyDec truncates x to 18 decimal places toward zero and converts it to
+// an sdkmath.LegacyDec, returning an error if the conversion fails.
 func (x Dec) SdkLegacyDec() (sdkmath.LegacyDec, error) {
 	if x.IsNaN() {
 		return sdkmath.LegacyDec{}, errorsmod.Wrap(ErrNaN, "cannot convert NaN to sdkmath.LegacyDec")
