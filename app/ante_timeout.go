@@ -7,8 +7,8 @@ import (
 	authante "github.com/cosmos/cosmos-sdk/x/auth/ante"
 )
 
-// TxTimeoutHeightDecorator backports Cosmos SDK GHSA-m5cv-cwvp-25hg (fixed
-// upstream in cosmos-sdk v0.53.9; the v0.50.x line is EOL).
+// TxTimeoutHeightDecorator enforces transaction timeout_height validity during
+// CheckTx, ReCheckTx, and block execution.
 //
 // In addition to rejecting transactions whose non-zero timeout_height is
 // strictly less than the current block height, it rejects transactions during
@@ -30,7 +30,7 @@ func NewTxTimeoutHeightDecorator(lastBlockHeight func() int64) TxTimeoutHeightDe
 }
 
 // AnteHandle rejects transactions whose non-zero timeout_height has passed, or
-// equals the current block height during CheckTx/ReCheckTx after block 1.
+// equals the current block height during CheckTx/ReCheckTx after the initial block.
 func (txh TxTimeoutHeightDecorator) AnteHandle(
 	ctx sdk.Context,
 	tx sdk.Tx,
