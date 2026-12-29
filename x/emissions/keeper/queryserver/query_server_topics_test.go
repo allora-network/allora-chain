@@ -1,7 +1,12 @@
 package queryserver_test
 
 import (
+	"strconv"
+
+	"cosmossdk.io/collections"
 	cosmosMath "cosmossdk.io/math"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	alloraMath "github.com/allora-network/allora-chain/math"
 	"github.com/allora-network/allora-chain/x/emissions/types"
@@ -54,6 +59,31 @@ func (s *QueryServerTestSuite) TestGetTopic() {
 	s.Require().NotNil(response.Topic, "The response's Topic should not be nil")
 	s.Require().Equal(newTopic, *response.Topic, "Retrieved topic should match the set topic")
 	s.Require().Equal(metadata, response.Topic.Metadata, "The metadata of the retrieved topic should match")
+}
+
+func (s *QueryServerTestSuite) TestGetTopicNotFound() {
+	for _, topicID := range []uint64{0, 999999} {
+		s.Run(strconv.FormatUint(topicID, 10), func() {
+			response, err := s.EmissionsQueryServer().GetTopic(s.Ctx(), &types.GetTopicRequest{TopicId: topicID})
+			s.Require().Nil(response)
+			s.Require().ErrorContains(err, "topic does not exist")
+			s.Require().Equal(codes.NotFound, status.Code(err))
+		})
+	}
+}
+
+func (s *QueryServerTestSuite) TestGetTopicCorruptValue() {
+	ctx := s.Ctx()
+	const topicID uint64 = 1
+	key, err := collections.EncodeKeyWithPrefix(types.TopicsKey.Bytes(), collections.Uint64Key, topicID)
+	s.Require().NoError(err)
+	s.Require().NoError(s.StoreServiceEmissions().OpenKVStore(ctx).Set(key, []byte{0xff}))
+
+	response, err := s.EmissionsQueryServer().GetTopic(ctx, &types.GetTopicRequest{TopicId: topicID})
+	s.Require().Nil(response)
+	s.Require().ErrorIs(err, collections.ErrEncoding)
+	s.Require().ErrorContains(err, "error getting topic")
+	s.Require().NotEqual(codes.NotFound, status.Code(err))
 }
 
 func (s *QueryServerTestSuite) TestGetLatestCommit() {

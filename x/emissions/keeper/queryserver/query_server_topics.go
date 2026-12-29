@@ -30,6 +30,9 @@ func (qs queryServer) GetTopic(ctx context.Context, req *types.GetTopicRequest) 
 	defer metrics.RecordMetrics("GetTopic", time.Now(), &err)
 	topic, err := qs.tk.GetTopic(ctx, req.TopicId)
 	if err != nil {
+		if errors.IsOf(err, types.ErrTopicDoesNotExist) {
+			return nil, status.Errorf(codes.NotFound, "%s: error getting topic", types.ErrTopicDoesNotExist)
+		}
 		return nil, errors.Wrapf(err, "error getting topic")
 	}
 
