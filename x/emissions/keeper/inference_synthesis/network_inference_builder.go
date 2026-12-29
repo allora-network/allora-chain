@@ -150,6 +150,24 @@ type GetOneOutInfererForecastImpliedInferencesArgs struct {
 
 // GetOneOutInfererForecastImpliedInferences calculates what each forecaster's implied inference
 // would be when each inferer is removed from the calculation
+//
+// Withholding an inferer that does not appear in a forecaster's forecast cannot change the
+// value of that forecaster's forecast-implied inference. The forecast-implied pipeline reads
+// the forecaster's own forecast elements plus the inferences of the inferers those elements
+// name. The inferer list does change, but inside CalcWeightsGivenWorkers a worker without an
+// entry in the provided regret map contributes nothing to the regret scale or the max
+// normalized regret, and its weight is never read by the weighted accumulation, which
+// iterates the inferers named by the forecast. The one-out value for such a withheld inferer
+// therefore equals the forecaster's base value (nothing withheld) whenever the base value can
+// be computed, so the base value is computed at most once per forecaster and reused, while
+// withheld inferers that do appear in the forecast are recomputed individually.
+//
+// The base computation performs every step the direct one-out computation performs, plus
+// one: CalcWeightsGivenWorkers also evaluates the withheld inferer's own zero-regret weight.
+// A successful base therefore implies the direct computation succeeds with the same value.
+// A failed base does not imply the direct computation fails (that extra weight can be the
+// only failing step), so on a base failure each such pair falls back to the direct
+// computation and emits, warns or skips exactly as it would without the optimization.
 func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpliedInferencesArgs) (
 	oneOutInfererForecastImpliedValues []*emissions.OneOutInfererForecasterValue,
 	err error,
@@ -179,89 +197,58 @@ func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpl
 			continue
 		}
 
+		// A forecaster with no forecast elements emits no entries: withholding any
+		// inferer leaves an empty filtered forecast, which yields no implied inference.
+		if len(forecast.ForecastElements) == 0 {
+			continue
+		}
+
+		// Inferers this forecaster submitted forecast elements for. Withholding any
+		// other inferer cannot change this forecaster's value, so the pair reuses the
+		// base value unless computing the base fails (see the function comment).
+		forecastedInferers := make(map[Inferer]struct{}, len(forecast.ForecastElements))
+		for _, element := range forecast.ForecastElements {
+			forecastedInferers[element.Inferer] = struct{}{}
+		}
+
+		// The base value (full forecast, nothing withheld) is materialized on the
+		// first withheld inferer absent from the forecast and reused for every later
+		// one; if every inferer appears in the forecast it is never needed. If the
+		// base computation fails, each pair that would reuse it is computed directly
+		// instead, so its outcome (value, warning or skip) matches the unoptimized path.
+		var baseInference *emissions.Inference
+		var baseFound bool
+		var baseErr error
+		baseComputed := false
+
 		for _, withheldInferer := range args.Inferers {
-			// Filter out the inferer we want to withhold
-			filteredInferers := make([]Inferer, 0, len(args.Inferers)-1)
-			filteredInfererToInference := make(map[Inferer]*emissions.Inference, len(args.InfererToInference)-1)
-			filteredInfererToRegret := make(map[Inferer]*Regret, len(args.InfererToRegret)-1)
+			_, participates := forecastedInferers[withheldInferer]
+			if !participates && !baseComputed {
+				baseInference, baseFound, baseErr = calcForecastImpliedInferenceWithoutInferer(
+					args, forecaster, forecast, "", false)
+				baseComputed = true
+			}
 
-			for _, inferer := range args.Inferers {
-				if inferer != withheldInferer {
-					filteredInferers = append(filteredInferers, inferer)
-					if inference, ok := args.InfererToInference[inferer]; ok {
-						filteredInfererToInference[inferer] = inference
-					}
-					if regret, ok := args.InfererToRegret[inferer]; ok {
-						filteredInfererToRegret[inferer] = regret
-					}
+			var pairInference *emissions.Inference
+			var pairFound bool
+			if !participates && baseErr == nil {
+				pairInference, pairFound = baseInference, baseFound
+			} else {
+				var calcErr error
+				pairInference, pairFound, calcErr = calcForecastImpliedInferenceWithoutInferer(
+					args, forecaster, forecast, withheldInferer, true)
+				if calcErr != nil {
+					args.Logger.Warn("Error calculating forecast implied inference for:", "forecaster", forecaster, "withheldInferer", withheldInferer, "error", calcErr)
+					continue
 				}
 			}
 
-			filteredForecastElements := make([]*emissions.ForecastElement, 0)
-			for _, element := range forecast.ForecastElements {
-				if element.Inferer != withheldInferer {
-					filteredForecastElements = append(filteredForecastElements, element)
-				}
-			}
-
-			if len(filteredForecastElements) == 0 {
-				continue
-			}
-
-			filteredForecast := &emissions.Forecast{
-				TopicId:          forecast.TopicId,
-				BlockHeight:      forecast.BlockHeight,
-				Forecaster:       forecaster,
-				ForecastElements: filteredForecastElements,
-				ExtraData:        forecast.ExtraData,
-			}
-
-			// Create filtered maps with just this forecaster
-			filteredForecasters := []Forecaster{forecaster}
-			filteredForecasterToForecast := map[Forecaster]*emissions.Forecast{
-				forecaster: filteredForecast,
-			}
-			filteredForecasterToRegret := map[Forecaster]*Regret{}
-			if regret, ok := args.ForecasterToRegret[forecaster]; ok {
-				filteredForecasterToRegret[forecaster] = regret
-			}
-
-			// Calculate forecast-implied inference with the filtered data
-			forecastImpliedInferences, calcErr := CalcForecastImpliedInferences(
-				CalcForecastImpliedInferencesArgs{
-					Logger:                 args.Logger,
-					TopicId:                args.TopicId,
-					TopicArity:             args.TopicArity,
-					AllInferersAreNew:      args.AllInferersAreNew,
-					Inferers:               filteredInferers,
-					InfererToInference:     filteredInfererToInference,
-					InfererToRegret:        filteredInfererToRegret,
-					Forecasters:            filteredForecasters,
-					ForecasterToForecast:   filteredForecasterToForecast,
-					ForecasterToRegret:     filteredForecasterToRegret,
-					NetworkCombinedLoss:    args.NetworkCombinedLoss,
-					EpsilonTopic:           args.EpsilonTopic,
-					PNorm:                  args.PNorm,
-					CNorm:                  args.CNorm,
-					RegretScalePlusEpsilon: args.RegretScalePlusEpsilon,
-					LabelRegistry:          args.LabelRegistry,
-					NumLabels:              args.NumLabels,
-					LabelDefaultValue:      args.LabelDefaultValue,
-				},
-			)
-			if calcErr != nil {
-				args.Logger.Warn("Error calculating forecast implied inference for:", "forecaster", forecaster, "withheldInferer", withheldInferer, "error", calcErr)
-				continue
-			}
-
-			// Extract the implied inference for this forecaster
-			forecastImpliedInference, ok := forecastImpliedInferences[forecaster]
-			if !ok {
+			if !pairFound {
 				continue
 			}
 
 			// Add to our results
-			oneOutInfererValues, err := emissions.ConvertInferenceValuesToLabeledValues(forecastImpliedInference.Values, args.LabelRegistry)
+			oneOutInfererValues, err := emissions.ConvertInferenceValuesToLabeledValues(pairInference.Values, args.LabelRegistry)
 			if err != nil {
 				return nil, errorsmod.Wrap(err, "failed to convert forecast implied inference values")
 			}
@@ -278,6 +265,104 @@ func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpl
 	}
 
 	return oneOutInfererForecastImpliedValues, nil
+}
+
+// calcForecastImpliedInferenceWithoutInferer computes a single forecaster's forecast-implied
+// inference with one inferer withheld from the inferer list, the inferer-to-inference map,
+// and the forecast's elements; with withhold set to false it computes the value over the full
+// inferer set and the unfiltered forecast. It returns found=false when the forecaster has
+// no implied inference under this withholding — no forecast elements remain after
+// filtering, or the pipeline produced no value for the forecaster — in which case the
+// caller emits no entry for the pair.
+func calcForecastImpliedInferenceWithoutInferer(
+	args GetOneOutInfererForecastImpliedInferencesArgs,
+	forecaster Forecaster,
+	forecast *emissions.Forecast,
+	withheldInferer Inferer,
+	withhold bool,
+) (inference *emissions.Inference, found bool, err error) {
+	// Filter out the inferer we want to withhold; without withholding every
+	// inferer is kept, so size the slice and map for the full set.
+	filteredCapacity := len(args.Inferers)
+	if withhold {
+		filteredCapacity--
+	}
+	filteredInferers := make([]Inferer, 0, filteredCapacity)
+	filteredInfererToInference := make(map[Inferer]*emissions.Inference, filteredCapacity)
+
+	for _, inferer := range args.Inferers {
+		if withhold && inferer == withheldInferer {
+			continue
+		}
+		filteredInferers = append(filteredInferers, inferer)
+		if inference, ok := args.InfererToInference[inferer]; ok {
+			filteredInfererToInference[inferer] = inference
+		}
+	}
+
+	filteredForecastElements := make([]*emissions.ForecastElement, 0)
+	for _, element := range forecast.ForecastElements {
+		if withhold && element.Inferer == withheldInferer {
+			continue
+		}
+		filteredForecastElements = append(filteredForecastElements, element)
+	}
+
+	if len(filteredForecastElements) == 0 {
+		return nil, false, nil
+	}
+
+	filteredForecast := &emissions.Forecast{
+		TopicId:          forecast.TopicId,
+		BlockHeight:      forecast.BlockHeight,
+		Forecaster:       forecaster,
+		ForecastElements: filteredForecastElements,
+		ExtraData:        forecast.ExtraData,
+	}
+
+	// Create filtered maps with just this forecaster
+	filteredForecasters := []Forecaster{forecaster}
+	filteredForecasterToForecast := map[Forecaster]*emissions.Forecast{
+		forecaster: filteredForecast,
+	}
+
+	// Calculate forecast-implied inference with the filtered data
+	forecastImpliedInferences, err := CalcForecastImpliedInferences(
+		// InfererToRegret and ForecasterToRegret are nil: CalcForecastImpliedInferences
+		// derives inferer regrets from the forecast element losses and never reads
+		// either regret map.
+		CalcForecastImpliedInferencesArgs{
+			Logger:                 args.Logger,
+			TopicId:                args.TopicId,
+			TopicArity:             args.TopicArity,
+			AllInferersAreNew:      args.AllInferersAreNew,
+			Inferers:               filteredInferers,
+			InfererToInference:     filteredInfererToInference,
+			InfererToRegret:        nil,
+			Forecasters:            filteredForecasters,
+			ForecasterToForecast:   filteredForecasterToForecast,
+			ForecasterToRegret:     nil,
+			NetworkCombinedLoss:    args.NetworkCombinedLoss,
+			EpsilonTopic:           args.EpsilonTopic,
+			PNorm:                  args.PNorm,
+			CNorm:                  args.CNorm,
+			RegretScalePlusEpsilon: args.RegretScalePlusEpsilon,
+			LabelRegistry:          args.LabelRegistry,
+			NumLabels:              args.NumLabels,
+			LabelDefaultValue:      args.LabelDefaultValue,
+		},
+	)
+	if err != nil {
+		return nil, false, err
+	}
+
+	// Extract the implied inference for this forecaster
+	forecastImpliedInference, ok := forecastImpliedInferences[forecaster]
+	if !ok {
+		return nil, false, nil
+	}
+
+	return forecastImpliedInference, true, nil
 }
 
 // Arguments for GetNaiveInference
