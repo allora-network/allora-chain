@@ -53,6 +53,11 @@ func (k *BankingKeeper) GetBalance(ctx context.Context, addr sdk.AccAddress, den
 	return k.bankKeeper.GetBalance(ctx, addr, denom)
 }
 
+// BlockedAddr reports whether the bank module blocks addr from receiving funds.
+func (k *BankingKeeper) BlockedAddr(addr sdk.AccAddress) bool {
+	return k.bankKeeper.BlockedAddr(addr)
+}
+
 // MoveCoinsFromAlloraRewardsToEcosystem moves the integer part of amount from the allora rewards
 // account to the ecosystem account and returns the integer amount it moved, zero when nothing moved.
 func (k *BankingKeeper) MoveCoinsFromAlloraRewardsToEcosystem(ctx context.Context, amount alloraMath.Dec) (cosmosMath.Int, error) {

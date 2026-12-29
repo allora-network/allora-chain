@@ -20,6 +20,9 @@ func (ms msgServer) TransferActorOwnership(ctx context.Context, msg *types.Trans
 	if err := msg.Validate(); err != nil {
 		return nil, err
 	}
+	if err := ms.validateOwnerNotBlocked(msg.NewOwner); err != nil {
+		return nil, err
+	}
 
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 

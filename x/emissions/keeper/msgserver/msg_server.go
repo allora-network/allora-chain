@@ -1,6 +1,9 @@
 package msgserver
 
 import (
+	errorsmod "cosmossdk.io/errors"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/gogo/protobuf/proto"
 
 	"github.com/allora-network/allora-chain/x/emissions/keeper"
@@ -46,5 +49,16 @@ func checkInputLength(maxSerializedMsgLength int64, msg proto.Message) error {
 		return types.ErrQueryTooLarge
 	}
 
+	return nil
+}
+
+func (ms msgServer) validateOwnerNotBlocked(owner string) error {
+	ownerAddr, err := sdk.AccAddressFromBech32(owner)
+	if err != nil {
+		return errorsmod.Wrapf(sdkerrors.ErrInvalidAddress, "invalid owner address (%s)", err)
+	}
+	if ms.bk.BlockedAddr(ownerAddr) {
+		return errorsmod.Wrapf(types.ErrBlockedOwnerAddress, "owner address %s is blocked", owner)
+	}
 	return nil
 }

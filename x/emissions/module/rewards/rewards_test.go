@@ -1890,3 +1890,270 @@ func (s *RewardsTestSuite) TestEmitRewardsNonceReadFailedForfeitsAndReportsReadF
 	s.Require().Equal(readFailed[0].Amount.String(), delta.String(),
 		"the coins move exactly as they do for a missing nonce")
 }
+
+// A worker payout failure (such as a bank-blocked owner address) must not zero
+// out the topic's monthly reputer reward accounting when reputers were credited.
+func (s *RewardsTestSuite) TestEmitRewardsBlockedWorkerOwnerPreservesMonthlyReputerAccounting() {
+	s.SetParamsForTest()
+
+	reputerIndexes := testutil.ReturnIndexes(0, 3)
+	workerIndexes := testutil.ReturnIndexes(3, 3)
+
+	topicId, _ := s.FullTopicPass(workerIndexes, reputerIndexes, testutil.WithEpochLength(3))
+
+	// Re-point the topic reward nonce to the just-settled nonce (block 3), whose
+	// reputer and network loss bundles remain in state, and clear monthly counters.
+	const rewardNonce = int64(3)
+	s.Require().NoError(s.TopicKeeper().SetTopicRewardNonce(s.Ctx(), topicId, rewardNonce))
+	s.Require().NoError(s.WeightsKeeper().ResetMonthlyRewards(s.Ctx()))
+	s.MintTokensToModule(types.AlloraRewardsAccountName, cosmosMath.NewInt(10_000_000))
+	s.Require().NoError(s.TopicKeeper().SetTotalSumPreviousTopicWeights(s.Ctx(), alloraMath.NewDecFromInt64(1)))
+	s.Require().NoError(s.EmissionsKeeper().SetRewardCurrentBlockEmission(s.Ctx(), cosmosMath.NewInt(360_000)))
+
+	moduleParams, err := s.ParamsKeeper().GetParams(s.Ctx())
+	s.Require().NoError(err)
+	topic, err := s.TopicKeeper().GetTopic(s.Ctx(), topicId)
+	s.Require().NoError(err)
+
+	runBranch := func(blockWorkerOwner bool) (reputerStakeDelta, monthlyReputer, monthlyTopic cosmosMath.Int, pct alloraMath.Dec, workerDelta cosmosMath.Int, failEvents []*types.EventRewardPayoutFailed) {
+		em := sdk.NewEventManager()
+		ctx, _ := s.Ctx().CacheContext()
+		ctx = ctx.WithEventManager(em)
+
+		workerOwnerAddr := s.Addrs(workerIndexes[0])
+		if blockWorkerOwner {
+			blockedOwner := authtypes.NewModuleAddress(types.AlloraRewardsAccountName)
+			workerOwnerAddr = blockedOwner
+			_, updateErr := s.WorkerKeeper().UpdateWorkerOwner(ctx, s.AddrsStr(workerIndexes[0]), blockedOwner.String())
+			s.Require().NoError(updateErr)
+		}
+
+		stakeBefore := cosmosMath.ZeroInt()
+		for _, idx := range reputerIndexes {
+			st, stErr := s.StakingKeeper().GetStakeReputerAuthority(ctx, topicId, s.AddrsStr(idx))
+			s.Require().NoError(stErr)
+			stakeBefore = stakeBefore.Add(st)
+		}
+		ownerBefore := s.BankKeeper().GetBalance(ctx, workerOwnerAddr, params.DefaultBondDenom).Amount
+
+		weight := alloraMath.NewDecFromInt64(1)
+		s.Require().NoError(rewards.EmitRewards(rewards.EmitRewardsArgs{
+			Ctx:          ctx,
+			K:            *s.EmissionsKeeper(),
+			ModuleParams: moduleParams,
+			BlockHeight:  topic.EpochLastEnded,
+			Weights:      map[uint64]*alloraMath.Dec{topicId: &weight},
+			SumWeight:    weight,
+			TotalRevenue: cosmosMath.NewInt(1000),
+		}))
+
+		ownerAfter := s.BankKeeper().GetBalance(ctx, workerOwnerAddr, params.DefaultBondDenom).Amount
+		stakeAfter := cosmosMath.ZeroInt()
+		for _, idx := range reputerIndexes {
+			st, stErr := s.StakingKeeper().GetStakeReputerAuthority(ctx, topicId, s.AddrsStr(idx))
+			s.Require().NoError(stErr)
+			stakeAfter = stakeAfter.Add(st)
+		}
+
+		monthlyReputer, err = s.WeightsKeeper().GetMonthlyReputerRewards(ctx)
+		s.Require().NoError(err)
+		monthlyTopic, err = s.WeightsKeeper().GetMonthlyTopicRewards(ctx)
+		s.Require().NoError(err)
+
+		s.Require().NoError(s.WeightsKeeper().HandleMonthlyRewardsReset(ctx))
+		pct, err = s.ScoresKeeper().GetPreviousPercentageRewardToStakedReputers(ctx)
+		s.Require().NoError(err)
+
+		return stakeAfter.Sub(stakeBefore), monthlyReputer, monthlyTopic, pct, ownerAfter.Sub(ownerBefore), typedEvents[*types.EventRewardPayoutFailed](em)
+	}
+
+	cleanStakeDelta, cleanReputer, cleanTopic, cleanPct, cleanWorkerDelta, cleanFails := runBranch(false)
+	blockedStakeDelta, blockedReputer, blockedTopic, blockedPct, blockedWorkerDelta, blockedFails := runBranch(true)
+
+	s.Require().Empty(cleanFails)
+	s.Require().NotEmpty(blockedFails, "blocked worker owner must emit payout failure event(s)")
+	for _, ev := range blockedFails {
+		s.Require().Equal(types.RewardPayoutFailureReason_REWARD_PAYOUT_FAILURE_REASON_ACCOUNT_SEND, ev.Reason)
+	}
+	s.Require().True(cleanWorkerDelta.IsPositive(), "clean worker owner should receive its reward")
+	s.Require().False(blockedWorkerDelta.IsPositive(), "blocked worker owner must not receive worker payout")
+	s.Require().True(cleanStakeDelta.IsPositive())
+	s.Require().Equal(cleanStakeDelta.String(), blockedStakeDelta.String())
+	s.Require().True(blockedReputer.IsPositive(), "monthly reputer rewards must not be zeroed by a worker payout failure")
+	s.Require().Equal(cleanReputer.String(), blockedReputer.String(),
+		"monthly reputer accounting must match clean control when reputers were credited")
+	s.Require().Equal(cleanTopic.String(), blockedTopic.String())
+	s.Require().True(cleanPct.Equal(blockedPct),
+		"monthly reputer share must match clean control: clean=%s blocked=%s", cleanPct, blockedPct)
+}
+
+type emitRewardsMonthlyReplay struct {
+	topicId        uint64
+	topic          types.Topic
+	moduleParams   types.Params
+	reputerIndexes []int
+	workerIndexes  []int
+}
+
+func (s *RewardsTestSuite) prepareEmitRewardsMonthlyReplay() emitRewardsMonthlyReplay {
+	s.SetParamsForTest()
+
+	reputerIndexes := testutil.ReturnIndexes(0, 3)
+	workerIndexes := testutil.ReturnIndexes(3, 3)
+	topicId, _ := s.FullTopicPass(workerIndexes, reputerIndexes, testutil.WithEpochLength(3))
+
+	const rewardNonce = int64(3)
+	s.Require().NoError(s.TopicKeeper().SetTopicRewardNonce(s.Ctx(), topicId, rewardNonce))
+	s.Require().NoError(s.WeightsKeeper().ResetMonthlyRewards(s.Ctx()))
+	s.MintTokensToModule(types.AlloraRewardsAccountName, cosmosMath.NewInt(10_000_000))
+	s.Require().NoError(s.TopicKeeper().SetTotalSumPreviousTopicWeights(s.Ctx(), alloraMath.NewDecFromInt64(1)))
+	s.Require().NoError(s.EmissionsKeeper().SetRewardCurrentBlockEmission(s.Ctx(), cosmosMath.NewInt(360_000)))
+
+	moduleParams, err := s.ParamsKeeper().GetParams(s.Ctx())
+	s.Require().NoError(err)
+	topic, err := s.TopicKeeper().GetTopic(s.Ctx(), topicId)
+	s.Require().NoError(err)
+
+	return emitRewardsMonthlyReplay{
+		topicId:        topicId,
+		topic:          topic,
+		moduleParams:   moduleParams,
+		reputerIndexes: reputerIndexes,
+		workerIndexes:  workerIndexes,
+	}
+}
+
+type emitRewardsMonthlyResult struct {
+	stakeDelta     cosmosMath.Int
+	monthlyReputer cosmosMath.Int
+	monthlyTopic   cosmosMath.Int
+	pct            alloraMath.Dec
+	workerDelta    cosmosMath.Int
+	failEvents     []*types.EventRewardPayoutFailed
+}
+
+func (s *RewardsTestSuite) runEmitRewardsMonthlyBranch(
+	replay emitRewardsMonthlyReplay,
+	mutate func(ctx sdk.Context),
+) emitRewardsMonthlyResult {
+	em := sdk.NewEventManager()
+	ctx, _ := s.Ctx().CacheContext()
+	ctx = ctx.WithEventManager(em)
+	if mutate != nil {
+		mutate(ctx)
+	}
+
+	stakeBefore := cosmosMath.ZeroInt()
+	for _, idx := range replay.reputerIndexes {
+		st, stErr := s.StakingKeeper().GetStakeReputerAuthority(ctx, replay.topicId, s.AddrsStr(idx))
+		s.Require().NoError(stErr)
+		stakeBefore = stakeBefore.Add(st)
+	}
+	workerOwnerAddr := s.Addrs(replay.workerIndexes[0])
+	ownerBefore := s.BankKeeper().GetBalance(ctx, workerOwnerAddr, params.DefaultBondDenom).Amount
+
+	weight := alloraMath.NewDecFromInt64(1)
+	s.Require().NoError(rewards.EmitRewards(rewards.EmitRewardsArgs{
+		Ctx:          ctx,
+		K:            *s.EmissionsKeeper(),
+		ModuleParams: replay.moduleParams,
+		BlockHeight:  replay.topic.EpochLastEnded,
+		Weights:      map[uint64]*alloraMath.Dec{replay.topicId: &weight},
+		SumWeight:    weight,
+		TotalRevenue: cosmosMath.NewInt(1000),
+	}))
+
+	ownerAfter := s.BankKeeper().GetBalance(ctx, workerOwnerAddr, params.DefaultBondDenom).Amount
+	stakeAfter := cosmosMath.ZeroInt()
+	for _, idx := range replay.reputerIndexes {
+		st, stErr := s.StakingKeeper().GetStakeReputerAuthority(ctx, replay.topicId, s.AddrsStr(idx))
+		s.Require().NoError(stErr)
+		stakeAfter = stakeAfter.Add(st)
+	}
+
+	monthlyReputer, err := s.WeightsKeeper().GetMonthlyReputerRewards(ctx)
+	s.Require().NoError(err)
+	monthlyTopic, err := s.WeightsKeeper().GetMonthlyTopicRewards(ctx)
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.WeightsKeeper().HandleMonthlyRewardsReset(ctx))
+	pct, err := s.ScoresKeeper().GetPreviousPercentageRewardToStakedReputers(ctx)
+	s.Require().NoError(err)
+
+	return emitRewardsMonthlyResult{
+		stakeDelta:     stakeAfter.Sub(stakeBefore),
+		monthlyReputer: monthlyReputer,
+		monthlyTopic:   monthlyTopic,
+		pct:            pct,
+		workerDelta:    ownerAfter.Sub(ownerBefore),
+		failEvents:     typedEvents[*types.EventRewardPayoutFailed](em),
+	}
+}
+
+func (s *RewardsTestSuite) requireMonthlyAccountingMatchesClean(
+	clean, failed emitRewardsMonthlyResult,
+	failedLabel string,
+) {
+	s.Require().True(failed.monthlyReputer.IsPositive(), "monthly reputer rewards must not be zeroed by a payout failure")
+	s.Require().Equal(clean.monthlyReputer.String(), failed.monthlyReputer.String(),
+		"monthly reputer accounting must match clean control when %s", failedLabel)
+	s.Require().Equal(clean.monthlyTopic.String(), failed.monthlyTopic.String())
+	s.Require().True(clean.pct.Equal(failed.pct),
+		"monthly reputer share must match clean control: clean=%s failed=%s", clean.pct, failed.pct)
+}
+
+// A reputer payout failure must not change monthly reputer or topic reward
+// accounting: both counters stay on the planned amounts.
+func (s *RewardsTestSuite) TestEmitRewardsReputerPayoutFailurePreservesMonthlyAccounting() {
+	replay := s.prepareEmitRewardsMonthlyReplay()
+
+	clean := s.runEmitRewardsMonthlyBranch(replay, nil)
+	failed := s.runEmitRewardsMonthlyBranch(replay, func(ctx sdk.Context) {
+		// Corrupt topic stake so scoring still succeeds and AddReputerStake
+		// fails on the payout path.
+		encoded, err := collections.EncodeKeyWithPrefix(types.TopicStakeKey.Bytes(), collections.Uint64Key, replay.topicId)
+		s.Require().NoError(err)
+		s.Require().NoError(s.StoreServiceEmissions().OpenKVStore(ctx).Set(encoded, []byte{0xff}))
+		_, readErr := s.StakingKeeper().GetTopicStake(ctx, replay.topicId)
+		s.Require().Error(readErr, "the setup must produce a real topic-stake read error")
+	})
+
+	s.Require().Empty(clean.failEvents)
+	s.Require().NotEmpty(failed.failEvents, "reputer payout failure must emit payout failure event(s)")
+	for _, ev := range failed.failEvents {
+		s.Require().Equal(types.RewardPayoutFailureReason_REWARD_PAYOUT_FAILURE_REASON_ADD_STAKE, ev.Reason)
+	}
+	s.Require().True(clean.stakeDelta.IsPositive())
+	s.Require().True(failed.stakeDelta.IsZero(), "failed reputer payouts must not increase reputer stake")
+	s.Require().True(clean.workerDelta.IsPositive(), "clean worker owner should receive its reward")
+	s.Require().True(failed.workerDelta.IsPositive(), "worker payouts must still succeed when reputer stake updates fail")
+	s.requireMonthlyAccountingMatchesClean(clean, failed, "reputer payouts fail")
+}
+
+// A worker payout failure other than a blocked owner must not change monthly
+// reputer accounting: counters stay on the planned amounts.
+func (s *RewardsTestSuite) TestEmitRewardsMissingWorkerInfoPreservesMonthlyAccounting() {
+	replay := s.prepareEmitRewardsMonthlyReplay()
+	missingWorker := s.AddrsStr(replay.workerIndexes[0])
+
+	clean := s.runEmitRewardsMonthlyBranch(replay, nil)
+	failed := s.runEmitRewardsMonthlyBranch(replay, func(ctx sdk.Context) {
+		encoded, err := collections.EncodeKeyWithPrefix(types.WorkerNodesKey.Bytes(), collections.StringKey, missingWorker)
+		s.Require().NoError(err)
+		s.Require().NoError(s.StoreServiceEmissions().OpenKVStore(ctx).Delete(encoded))
+		_, lookupErr := s.WorkerKeeper().GetWorkerInfo(ctx, missingWorker)
+		s.Require().Error(lookupErr, "the setup must remove the worker node record")
+	})
+
+	s.Require().Empty(clean.failEvents)
+	s.Require().NotEmpty(failed.failEvents, "missing worker info must emit payout failure event(s)")
+	for _, ev := range failed.failEvents {
+		s.Require().Equal(types.RewardPayoutFailureReason_REWARD_PAYOUT_FAILURE_REASON_WORKER_INFO_LOOKUP, ev.Reason)
+		s.Require().Equal(missingWorker, ev.Address)
+	}
+	s.Require().True(clean.workerDelta.IsPositive(), "clean worker owner should receive its reward")
+	s.Require().False(failed.workerDelta.IsPositive(), "missing worker info must not pay that worker")
+	s.Require().True(clean.stakeDelta.IsPositive())
+	s.Require().Equal(clean.stakeDelta.String(), failed.stakeDelta.String())
+	s.requireMonthlyAccountingMatchesClean(clean, failed, "a worker payout fails for missing node info")
+}

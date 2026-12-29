@@ -67,6 +67,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+### API Breaking Changes
+
+#### Removed
+
+#### Added 
+
+#### Changed
+
+# [Released]
+
+# v0.19.0
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+* [#1061](https://github.com/allora-network/allora-chain/pull/1061)  Bump `github.com/cometbft/cometbft` from `v0.38.26` to `v0.38.27` to fix [GHSA-xhmq-g59g-c4cv](https://github.com/cometbft/cometbft/security/advisories/GHSA-xhmq-g59g-c4cv) (weighted median equality bug in BFT time allowing a sub-1/3 validator to halt the chain).
+* [#1061](https://github.com/allora-network/allora-chain/pull/1061) Backport Cosmos SDK [GHSA-m5cv-cwvp-25hg](https://github.com/cosmos/cosmos-sdk/security/advisories/GHSA-m5cv-cwvp-25hg) (`timeout_height` TOCTOU in `CheckTx`/`ReCheckTx` ante handling): reject transactions during `CheckTx` and `ReCheckTx` whose non-zero `timeout_height` equals the last committed block height, preventing expired transactions from filling subsequent blocks without paying fees.
+* [#1061](https://github.com/allora-network/allora-chain/pull/1061) Reject bank-blocked addresses as node `Owner` in `Register` and `TransferActorOwnership` (`ErrBlockedOwnerAddress`), and keep monthly reputer and topic reward counters on the planned amounts in `EmitRewards` even when a payout fails. State-machine breaking: changes transaction validation and `MonthlyReputerRewards` state updates on payout failures; no store migration required.
+
+### API Breaking Changes
+
+#### Removed
+
+#### Added
+
+#### Changed
+
+# v0.18.0
+
+### Added
+
 * [#1036](https://github.com/allora-network/allora-chain/pull/1036) `scripts/check_proposer_priorities.sh` compares the proposer priorities that RPC endpoints report at one height and lists the validators that differ, to find nodes whose priorities diverged after state sync.
 * [#1011](https://github.com/allora-network/allora-chain/pull/1011) `admission_outcome` (`PAYLOAD_ADMISSION_OUTCOME_*`) on the three insert-payload events; new `EventInferenceEvictedFromActiveSet`, `EventForecastEvictedFromActiveSet`, `EventReputerLossEvictedFromActiveSet` and `EventReputerSubmissionRetired` events.
 * [#968](https://github.com/allora-network/allora-chain/pull/968) Per-topic `max_top_inferers_to_reward`, required within the global range, with migration v16
@@ -148,8 +198,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * [#1015](https://github.com/allora-network/allora-chain/pull/1015) `TopicKeeper.InactivateTopic` takes `reason`, `weight`, `minWeight` and `thresholdWeight`; `TopicKeeper.ActivateTopic` takes `reason`, `weight` and `minWeight`; `TopicKeeper.AttemptTopicReactivation` takes `weight` and `minWeight`.
 * [#1015](https://github.com/allora-network/allora-chain/pull/1015) `BankingKeeper.MoveCoinsFromAlloraRewardsToEcosystem` returns the `cosmos.Int` amount it moved along with its error.
 * [#1047](https://github.com/allora-network/allora-chain/pull/1047) `types.EmitNewFundTopicEvent` and `types.NewFundTopicEventBase` take `newRevenue` and `source`. `TopicKeeper.AddTopicFeeRevenue` returns the stored total.
-
-# [Released]
 
 # v0.17.0
 

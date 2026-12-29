@@ -21,6 +21,7 @@ type AnteHandlerOptions struct {
 	AccountKeeper   feemarketante.AccountKeeper
 	FeeMarketKeeper feemarketante.FeeMarketKeeper
 	CircuitKeeper   circuitante.CircuitBreaker
+	LastBlockHeight func() int64
 }
 
 // NewAnteHandler returns an AnteHandler that checks and increments sequence
@@ -52,7 +53,7 @@ func NewAnteHandler(options AnteHandlerOptions) (sdk.AnteHandler, error) {
 		circuitante.NewCircuitBreakerDecorator(options.CircuitKeeper),
 		authante.NewExtensionOptionsDecorator(options.BaseOptions.ExtensionOptionChecker),
 		authante.NewValidateBasicDecorator(),
-		authante.NewTxTimeoutHeightDecorator(),
+		NewTxTimeoutHeightDecorator(options.LastBlockHeight),
 		authante.NewValidateMemoDecorator(options.AccountKeeper),
 		authante.NewConsumeGasForTxSizeDecorator(options.AccountKeeper),
 		authante.NewSetPubKeyDecorator(options.AccountKeeper), // SetPubKeyDecorator must be called before all signature verification decorators

@@ -1,6 +1,8 @@
 package msgserver_test
 
 import (
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+
 	"github.com/allora-network/allora-chain/x/emissions/types"
 )
 
@@ -267,4 +269,47 @@ func (s *MsgServerTestSuite) TestTransferActorOwnershipSenderMismatch() {
 	storedWorker, err := s.WorkerKeeper().GetWorkerInfo(s.Ctx(), workerAddr)
 	s.Require().NoError(err)
 	s.Require().Equal(workerOwner, storedWorker.Owner)
+}
+
+func (s *MsgServerTestSuite) TestTransferActorOwnershipRejectsBlockedNewOwner() {
+	ctx := s.Ctx()
+	msgServer := s.EmissionsMsgServer()
+
+	blockedOwner := authtypes.NewModuleAddress(types.AlloraRewardsAccountName).String()
+
+	workerAddr := s.AddrsStr(40)
+	workerOwner := s.AddrsStr(41)
+	s.Require().NoError(s.WorkerKeeper().InsertWorker(ctx, 920, workerAddr, types.OffchainNode{
+		NodeAddress: workerAddr,
+		Owner:       workerOwner,
+	}))
+
+	_, err := msgServer.TransferActorOwnership(ctx, &types.TransferActorOwnershipRequest{
+		Sender:    workerAddr,
+		NewOwner:  blockedOwner,
+		IsReputer: false,
+	})
+	s.Require().ErrorIs(err, types.ErrBlockedOwnerAddress)
+
+	storedWorker, err := s.WorkerKeeper().GetWorkerInfo(s.Ctx(), workerAddr)
+	s.Require().NoError(err)
+	s.Require().Equal(workerOwner, storedWorker.Owner)
+
+	reputerAddr := s.AddrsStr(42)
+	reputerOwner := s.AddrsStr(43)
+	s.Require().NoError(s.ReputerLossKeeper().InsertReputer(ctx, 921, reputerAddr, types.OffchainNode{
+		NodeAddress: reputerAddr,
+		Owner:       reputerOwner,
+	}))
+
+	_, err = msgServer.TransferActorOwnership(ctx, &types.TransferActorOwnershipRequest{
+		Sender:    reputerAddr,
+		NewOwner:  blockedOwner,
+		IsReputer: true,
+	})
+	s.Require().ErrorIs(err, types.ErrBlockedOwnerAddress)
+
+	storedReputer, err := s.ReputerLossKeeper().GetReputerInfo(s.Ctx(), reputerAddr)
+	s.Require().NoError(err)
+	s.Require().Equal(reputerOwner, storedReputer.Owner)
 }

@@ -133,4 +133,7 @@ var (
 	ErrDuplicateActorInValueBundle                  = errors.Register(ModuleName, 103, "duplicate actor in value bundle")
 	ErrNotPermittedToSubmitForecasterPayload        = errors.Register(ModuleName, 104, "not permitted to submit forecaster payload")
 	ErrNotPermittedToUpdateTopicForecasterWhitelist = errors.Register(ModuleName, 105, "not permitted to update topic forecaster whitelist")
+	// ErrBlockedOwnerAddress is raised when a node registers or transfers ownership
+	// to an address that the bank module blocks from receiving funds.
+	ErrBlockedOwnerAddress = errors.Register(ModuleName, 106, "owner address is blocked from receiving funds")
 )
