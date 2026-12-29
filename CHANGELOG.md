@@ -101,7 +101,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-* These security fixes ship as the coordinated `v0.19.0` upgrade. No store migration; `emissions` `ConsensusVersion` stays `16`.
 * [#1061](https://github.com/allora-network/allora-chain/pull/1061)  Bump `github.com/cometbft/cometbft` from `v0.38.26` to `v0.38.27` to fix [GHSA-xhmq-g59g-c4cv](https://github.com/cometbft/cometbft/security/advisories/GHSA-xhmq-g59g-c4cv) (weighted median equality bug in BFT time allowing a sub-1/3 validator to halt the chain).
 * [#1061](https://github.com/allora-network/allora-chain/pull/1061) Backport Cosmos SDK [GHSA-m5cv-cwvp-25hg](https://github.com/cosmos/cosmos-sdk/security/advisories/GHSA-m5cv-cwvp-25hg) (`timeout_height` TOCTOU in `CheckTx`/`ReCheckTx` ante handling): reject transactions during `CheckTx` and `ReCheckTx` whose non-zero `timeout_height` equals the last committed block height, preventing expired transactions from filling subsequent blocks without paying fees.
 * [#1061](https://github.com/allora-network/allora-chain/pull/1061) Reject bank-blocked addresses as node `Owner` in `Register` and `TransferActorOwnership` (`ErrBlockedOwnerAddress`), and keep monthly reputer and topic reward counters on the planned amounts in `EmitRewards` even when a payout fails. State-machine breaking: changes transaction validation and `MonthlyReputerRewards` state updates on payout failures; no store migration required.
