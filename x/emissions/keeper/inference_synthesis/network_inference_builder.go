@@ -162,6 +162,13 @@ type GetOneOutInfererForecastImpliedInferencesArgs struct {
 // value for such a withheld inferer therefore equals the forecaster's base value (nothing
 // withheld) exactly, so the base value is computed at most once per forecaster and reused,
 // while withheld inferers that do appear in the forecast are recomputed individually.
+//
+// The base computation performs every step the direct one-out computation performs, plus
+// one: CalcWeightsGivenWorkers also evaluates the withheld inferer's own zero-regret weight.
+// A successful base therefore implies the direct computation succeeds with the same value.
+// A failed base does not imply the direct computation fails (that extra weight can be the
+// only failing step), so on a base failure each such pair falls back to the direct
+// computation and emits, warns or skips exactly as it would without the optimization.
 func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpliedInferencesArgs) (
 	oneOutInfererForecastImpliedValues []*emissions.OneOutInfererForecasterValue,
 	err error,
@@ -208,17 +215,26 @@ func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpl
 		// The base value (full forecast, nothing withheld) is materialized on the
 		// first withheld inferer absent from the forecast and reused for every later
 		// one; if every inferer appears in the forecast it is never needed. If the
-		// base computation fails, each pair that would reuse it logs a warning and is
-		// skipped, mirroring the behavior of computing that pair directly.
+		// base computation fails, each pair that would reuse it is computed directly
+		// instead, so its outcome (value, warning or skip) matches the unoptimized path.
 		var baseInference *emissions.Inference
 		var baseFound bool
 		var baseErr error
 		baseComputed := false
 
 		for _, withheldInferer := range args.Inferers {
+			_, participates := forecastedInferers[withheldInferer]
+			if !participates && !baseComputed {
+				baseInference, baseFound, baseErr = calcForecastImpliedInferenceWithoutInferer(
+					args, forecaster, forecast, "", false)
+				baseComputed = true
+			}
+
 			var pairInference *emissions.Inference
 			var pairFound bool
-			if _, participates := forecastedInferers[withheldInferer]; participates {
+			if !participates && baseErr == nil {
+				pairInference, pairFound = baseInference, baseFound
+			} else {
 				var calcErr error
 				pairInference, pairFound, calcErr = calcForecastImpliedInferenceWithoutInferer(
 					args, forecaster, forecast, withheldInferer, true)
@@ -226,17 +242,6 @@ func GetOneOutInfererForecastImpliedInferences(args GetOneOutInfererForecastImpl
 					args.Logger.Warn("Error calculating forecast implied inference for:", "forecaster", forecaster, "withheldInferer", withheldInferer, "error", calcErr)
 					continue
 				}
-			} else {
-				if !baseComputed {
-					baseInference, baseFound, baseErr = calcForecastImpliedInferenceWithoutInferer(
-						args, forecaster, forecast, "", false)
-					baseComputed = true
-				}
-				if baseErr != nil {
-					args.Logger.Warn("Error calculating forecast implied inference for:", "forecaster", forecaster, "withheldInferer", withheldInferer, "error", baseErr)
-					continue
-				}
-				pairInference, pairFound = baseInference, baseFound
 			}
 
 			if !pairFound {

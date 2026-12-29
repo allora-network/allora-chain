@@ -3,6 +3,7 @@ package inferencesynthesis_test
 import (
 	"fmt"
 	"math/rand"
+	"strings"
 	"testing"
 
 	"cosmossdk.io/log"
@@ -200,6 +201,8 @@ type oneOutArgsSpec struct {
 	forecasterRegrets      map[string]string
 	networkCombinedLoss    *alloraMath.Dec
 	regretScalePlusEpsilon *alloraMath.Dec // nil = zero (MAD-derived scale)
+	pNorm                  *alloraMath.Dec // nil = 2
+	cNorm                  *alloraMath.Dec // nil = 0.75
 	nilLabelRegistry       bool
 	numLabels              int
 }
@@ -218,6 +221,8 @@ func emptyOneOutArgsSpec() oneOutArgsSpec {
 		forecasterRegrets:      nil,
 		networkCombinedLoss:    nil,
 		regretScalePlusEpsilon: nil,
+		pNorm:                  nil,
+		cNorm:                  nil,
 		nilLabelRegistry:       false,
 		numLabels:              1,
 	}
@@ -308,6 +313,14 @@ func buildOneOutArgsFromSpec(spec oneOutArgsSpec) inferencesynthesis.GetOneOutIn
 	if spec.regretScalePlusEpsilon != nil {
 		regretScalePlusEpsilon = *spec.regretScalePlusEpsilon
 	}
+	pNorm := alloraMath.MustNewDecFromString("2")
+	if spec.pNorm != nil {
+		pNorm = *spec.pNorm
+	}
+	cNorm := alloraMath.MustNewDecFromString("0.75")
+	if spec.cNorm != nil {
+		cNorm = *spec.cNorm
+	}
 
 	return inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs{
 		// Ctx and K are never read by the function under test.
@@ -325,8 +338,8 @@ func buildOneOutArgsFromSpec(spec oneOutArgsSpec) inferencesynthesis.GetOneOutIn
 		ForecasterToRegret:     forecasterToRegret,
 		NetworkCombinedLoss:    spec.networkCombinedLoss,
 		EpsilonTopic:           alloraMath.MustNewDecFromString("0.0001"),
-		PNorm:                  alloraMath.MustNewDecFromString("2"),
-		CNorm:                  alloraMath.MustNewDecFromString("0.75"),
+		PNorm:                  pNorm,
+		CNorm:                  cNorm,
 		RegretScalePlusEpsilon: regretScalePlusEpsilon,
 		LabelRegistry:          labelRegistry,
 		NumLabels:              spec.numLabels,
@@ -513,6 +526,40 @@ func requireExtremeRegretZeroWeights(
 				[]*emissionstypes.OneOutInfererForecasterValue{actualEntry})
 		}
 	}
+}
+
+// oneOutOverflowMagnitude is 10^50001 written as an exact integer (exponent 0).
+// Any product of two such values needs an exponent above the decimal exponent
+// limit (10^5), so it overflows, while their difference is an exact zero.
+var oneOutOverflowMagnitude = "1" + strings.Repeat("0", 50001)
+
+// requireSingleNonParticipantEntry asserts the overflow fixture's intended
+// condition: the full-set weight computation fails, yet the reference emits
+// exactly one entry, for the withheld non-participant inferer1, and the
+// optimized implementation emits the same entry.
+func requireSingleNonParticipantEntry(
+	t *testing.T,
+	args inferencesynthesis.GetOneOutInfererForecastImpliedInferencesArgs,
+	expected, actual []*emissionstypes.OneOutInfererForecasterValue,
+) {
+	t.Helper()
+	derivedRegret, err := (*args.NetworkCombinedLoss).Sub(args.ForecasterToForecast["forecaster0"].ForecastElements[0].Value)
+	require.NoError(t, err)
+	_, err = inferencesynthesis.CalcWeightsGivenWorkers(inferencesynthesis.CalcWeightsGivenWorkersArgs{
+		Logger:                 log.NewNopLogger(),
+		Inferers:               args.Inferers,
+		Forecasters:            []string{"forecaster0"},
+		InfererToRegret:        map[string]*alloraMath.Dec{"inferer0": &derivedRegret},
+		ForecasterToRegret:     map[string]*alloraMath.Dec{},
+		EpsilonTopic:           args.EpsilonTopic,
+		PNorm:                  args.PNorm,
+		CNorm:                  args.CNorm,
+		RegretScalePlusEpsilon: args.RegretScalePlusEpsilon,
+	})
+	require.Error(t, err, "full-set weights must fail for the fixture to exercise the fallback")
+	require.Len(t, expected, 1, "reference must emit one entry")
+	require.Equal(t, "inferer1", expected[0].WithheldInferer)
+	requireEqualOneOutForecasterValues(t, expected, actual)
 }
 
 func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
@@ -836,6 +883,33 @@ func TestGetOneOutInfererForecastImpliedInferencesEquivalence(t *testing.T) {
 			},
 			wantPairWarnings: 0,
 			check:            nil,
+		},
+		{
+			// The full-set base value evaluates one weight that the direct
+			// per-pair computation never does: the zero-regret weight of the
+			// withheld non-participant itself. Here that weight overflows
+			// (p_norm * (0 - c_norm) exceeds the decimal exponent range) while
+			// the lone participant's weight, with normalized regret equal to
+			// c_norm, is exactly 1. The reference emits a value for the withheld
+			// non-participant, so the optimized path must fall back to the
+			// direct computation instead of warning and skipping the pair.
+			name: "single non-participant whose zero-regret weight overflows",
+			mutate: func(s *oneOutArgsSpec) {
+				s.inferers = inferers4[:2]
+				s.infererValues = uniformInfererValues(inferers4[:2], 1, 100)
+				s.infererRegrets = uniformInfererRegrets(inferers4[:2], "0.1")
+				s.forecasters = forecasters2[:1]
+				s.forecasts = map[string][][2]string{
+					"forecaster0": {{"inferer0", "0"}},
+				}
+				s.forecasterRegrets = map[string]string{}
+				s.networkCombinedLoss = decPtr(oneOutOverflowMagnitude)
+				s.regretScalePlusEpsilon = decPtr("1")
+				s.pNorm = decPtr(oneOutOverflowMagnitude)
+				s.cNorm = decPtr(oneOutOverflowMagnitude)
+			},
+			wantPairWarnings: 0,
+			check:            requireSingleNonParticipantEntry,
 		},
 	}
 
