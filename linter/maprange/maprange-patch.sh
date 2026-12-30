@@ -163,7 +163,7 @@ while IFS= read -r -d '' entry; do
     fi
 done < "$untracked_list"
 
-if ! git diff --no-ext-diff --no-textconv --no-color --text --no-renames --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$tmp_patch"; then
+if ! git diff --no-ext-diff --no-textconv --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$tmp_patch"; then
     echo "maprange: failed to diff tracked files against '${diff_base}'." >&2
     exit 1
 fi
