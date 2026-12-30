@@ -1,10 +1,16 @@
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 COMMIT := $(shell git log -1 --format='%H')
 
-# No code in this repo (or its dependencies) requires cgo anymore. Default to a
-# static, portable build; set CGO_ENABLED=1 to opt back in (Ledger hardware
-# wallet support is the only feature that needs it).
+# cgo is no longer needed for wasm, but it is still required on macOS for the
+# Keychain keyring backend and for Ledger hardware-wallet support. Default to
+# cgo on Darwin so existing Keychain-backed keys and Ledger support keep
+# working; default to a static, portable cgo-free build everywhere else.
+# Set CGO_ENABLED=0 explicitly on macOS to opt out of Keychain/Ledger support.
+ifeq ($(shell uname -s),Darwin)
+CGO_ENABLED ?= 1
+else
 CGO_ENABLED ?= 0
+endif
 export CGO_ENABLED
 
 # don't override user values
@@ -98,8 +104,8 @@ lint:
 
 build-maprange-linter:
 	@echo "--> Buiding maprange linter"
-	# Go plugins require cgo, so keep this helper on CGO_ENABLED=1 even though
-	# the chain itself builds cgo-free.
+	# Go plugins require cgo, so keep this helper on CGO_ENABLED=1 even on
+	# platforms where the chain itself defaults to a cgo-free build.
 	CGO_ENABLED=1 go build -o linter/bin/maprange.so -buildmode=plugin linter/maprange.go
 
 maprange: build-maprange-linter
