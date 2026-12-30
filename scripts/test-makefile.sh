@@ -108,6 +108,16 @@ capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
 assert_make_succeeded "cmd.exe warning generation"
 assert_contains "$make_output" "^(set CGO_ENABLED=1 to enable^)" \
 	"cmd.exe warning escapes parentheses for the recipe shell"
+assert_contains "$make_output" "1>&2" \
+	"cmd.exe cgo warning redirects to stderr"
+
+capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
+	HOST_OS=OpenBSD CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
+assert_make_succeeded "cmd.exe OpenBSD warning generation"
+assert_contains "$make_output" "OpenBSD detected" \
+	"cmd.exe OpenBSD warning is emitted"
+assert_contains "$make_output" "1>&2" \
+	"cmd.exe OpenBSD warning redirects to stderr"
 
 # Host-side Go tools must not inherit a cross-build GOOS/GOARCH command-line
 # override. The generated recipes must also be valid when cmd.exe is SHELL.
@@ -130,6 +140,12 @@ capture_make run_make -n GOOS="$cross_goos" GOARCH="$cross_goarch" \
 assert_make_succeeded "host-tool command generation"
 assert_not_contains "$make_output" "GOOS=$cross_goos GOARCH=$cross_goarch go" \
 	"maprange has no POSIX-only environment assignment prefix"
+assert_contains "$make_output" \
+	"build-maprange-linter-host GOOS=$host_goos GOARCH=$host_goarch CGO_ENABLED=1" \
+	"build-maprange-linter invokes its host helper on one cmd-safe line"
+assert_contains "$make_output" \
+	"maprange-host GOOS=$host_goos GOARCH=$host_goarch CGO_ENABLED=1" \
+	"maprange invokes its host helper on one cmd-safe line"
 
 # Every cross-build sub-make must disable cgo and Ledger.
 capture_make run_make -n BUILDDIR="$tmpdir/build-matrix" build-all-platforms

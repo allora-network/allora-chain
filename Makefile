@@ -121,8 +121,8 @@ all: install
 # There is no parse-time compiler lookup, so unrelated goals do not need GCC.
 ifeq ($(RECIPE_SHELL),cmd)
 LEDGER_GCC_CHECK := where gcc.exe >NUL 2>&1 || (echo gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false 1>&2 & exit 1)
-LEDGER_WARN_CGO := echo warning: LEDGER_ENABLED=true requires cgo; building without Ledger support ^(set CGO_ENABLED=1 to enable^)
-LEDGER_WARN_OPENBSD := echo warning: OpenBSD detected, disabling ledger support - see https://github.com/cosmos/cosmos-sdk/issues/1988
+LEDGER_WARN_CGO := echo warning: LEDGER_ENABLED=true requires cgo; building without Ledger support ^(set CGO_ENABLED=1 to enable^) 1>&2
+LEDGER_WARN_OPENBSD := echo warning: OpenBSD detected, disabling ledger support - see https://github.com/cosmos/cosmos-sdk/issues/1988 1>&2
 else
 LEDGER_GCC_CHECK := command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }
 LEDGER_WARN_CGO := echo "warning: LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable)" >&2
@@ -195,16 +195,14 @@ lint-host:
 	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
 
 build-maprange-linter:
-	@$(MAKE) --no-print-directory build-maprange-linter-host \
-		GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1
+	@$(MAKE) --no-print-directory build-maprange-linter-host GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1
 
 build-maprange-linter-host:
 	@echo "--> Buiding maprange linter"
 	cd linter/maprange && go build -o bin/maprange.so -buildmode=plugin maprange.go
 
 maprange: build-maprange-linter
-	@$(MAKE) --no-print-directory maprange-host \
-		GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1
+	@$(MAKE) --no-print-directory maprange-host GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1
 
 maprange-host:
 	@echo "--> Running maprange linter"
