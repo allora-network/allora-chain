@@ -542,6 +542,18 @@ func TestParseAddedLinesRejectsTruncatedNewFileSections(t *testing.T) {
 				"index 0000000000000000000000000000000000000000..1111111111111111111111111111111111111111\n",
 			wantErr: "incomplete",
 		},
+		"65-digit destination": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000000000000000000000000000000000000.." + strings.Repeat("1", 65) + "\n",
+			wantErr: "malformed index metadata",
+		},
+		"66-digit destination": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000000000000000000000000000000000000.." + strings.Repeat("1", 66) + "\n",
+			wantErr: "malformed index metadata",
+		},
 		"nonempty destination before next diff": {
 			patch: "diff --git a/new.go b/new.go\n" +
 				"new file mode 100644\n" +
@@ -600,7 +612,7 @@ func TestParseAddedLinesAcceptsEmptyNewFileSections(t *testing.T) {
 			"index 0000000..473a0f4\n",
 		"full SHA-256": "diff --git a/empty.go b/empty.go\n" +
 			"new file mode 100644\n" +
-			"index 0000000..473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813b4\n",
+			"index 0000000..473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813\n",
 		"empty file before next section": "diff --git a/empty.go b/empty.go\n" +
 			"new file mode 100644\n" +
 			"index 0000000..e69de29\n" +
@@ -616,6 +628,11 @@ func TestParseAddedLinesAcceptsEmptyNewFileSections(t *testing.T) {
 			require.Empty(t, added)
 		})
 	}
+}
+
+func TestEmptyBlobConstants(t *testing.T) {
+	require.Len(t, emptyBlobSHA1, 40)
+	require.Len(t, emptyBlobSHA256, 64)
 }
 
 func TestParseAddedLinesAcceptsNewBinaryFile(t *testing.T) {
