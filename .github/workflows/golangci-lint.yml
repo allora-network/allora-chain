@@ -38,3 +38,27 @@ jobs:
       - name: check-defer-close
         run: go run ./cmd/check-defer-close .
         timeout-minutes: 10
+
+  maprange:
+    name: maprange
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: maprange
+        env:
+          MAPRANGE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if ! git cat-file -e "${MAPRANGE_BASE}^{commit}" 2>/dev/null; then
+            if git cat-file -e "HEAD~1^{commit}" 2>/dev/null; then
+              MAPRANGE_BASE=HEAD~1
+            else
+              MAPRANGE_BASE=HEAD
+            fi
+          fi
+          make maprange MAPRANGE_BASE="$MAPRANGE_BASE"
+        timeout-minutes: 10

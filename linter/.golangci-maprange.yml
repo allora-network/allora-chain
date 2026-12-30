@@ -1,3 +1,6 @@
+# Optional golangci-lint plugin config. The supported CI/lint path is the
+# standalone analyzer via `make maprange`; Go plugins must be built with the
+# exact toolchain and dependency versions of golangci-lint, which is brittle.
 run:
   timeout: 5m
 
@@ -11,7 +14,7 @@ linters:
 linters-settings:
   custom:
     maprange:
-      path: bin/maprange.so
+      path: linter/bin/maprange.so
       description: "Detects range loops over maps"
 
 issues:      

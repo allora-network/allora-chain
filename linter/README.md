@@ -1,0 +1,59 @@
+# Custom linters
+
+## maprange
+
+`maprange` reports `for ... range` statements whose range expression is a map.
+Map iteration order is non-deterministic, so a finding usually means the loop
+needs a deterministic order (for example, collect the keys, sort them, then
+range over the sorted slice) or an explicit suppression.
+
+### Running it
+
+`make lint` runs `make maprange`, and CI runs the `maprange` job in
+`.github/workflows/golangci-lint.yml`.
+
+To avoid failing on the map ranges that predate this check, `make maprange`
+only reports findings on lines added relative to `MAPRANGE_BASE` (the merge
+base with `origin/main` by default). Override the base when needed:
+
+```
+make maprange MAPRANGE_BASE=origin/dev
+```
+
+To audit the whole tree, including pre-existing findings:
+
+```
+go run ./linter ./...
+```
+
+The analyzer runs directly instead of as a golangci-lint plugin. A Go plugin
+must be compiled with the same Go toolchain and `x/tools` version as
+`golangci-lint`; this repo's linter uses a newer `x/tools` than golangci-lint
+v1.60.3, so the plugin path is fragile. `make build-maprange-linter` and
+`linter/.golangci-maprange.yml` remain available for anyone who needs to run
+the plugin manually with a matching toolchain.
+
+### Suppressing a finding
+
+Add `//maprange:ignore` on the `for` line or on the line immediately above it.
+Use it when the iteration is intentionally order-insensitive, typically
+because the loop only collects keys that are sorted before use:
+
+```go
+	keys := make([]string, 0, len(m))
+	//maprange:ignore keys are sorted before use
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+```
+
+Test files (`*_test.go`) are excluded from findings.
+
+### Tests
+
+```
+go test ./linter/...
+```
+
+The testdata lives in `linter/testdata/src/maprangetest/`.

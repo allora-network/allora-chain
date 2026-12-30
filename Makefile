@@ -57,6 +57,16 @@ ldflags := $(strip $(ldflags))
 BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)'
 BUILDDIR ?= $(CURDIR)/build
 
+# maprange only checks lines added relative to this base. This keeps the
+# existing map ranges from blocking lint while still gating new ones.
+MAPRANGE_BASE ?= $(shell if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then echo origin/main; else echo HEAD; fi)
+MAPRANGE_DIFF_BASE = $(shell git merge-base $(MAPRANGE_BASE) HEAD 2>/dev/null || echo HEAD)
+MAPRANGE_PATCH := $(BUILDDIR)/maprange.patch
+
+# golangci-lint v1.60.3 vendors x/tools v0.24.0, which no longer compiles with
+# Go 1.24+. Keep the lint toolchain on the version go.mod declares.
+LINT_GO_TOOLCHAIN ?= go1.22.2
+
 ###########
 # Install #
 ###########
@@ -83,15 +93,25 @@ build-local-edits:
 
 lint:
 	@echo "--> Running linter"
-	@go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m
+	@GOTOOLCHAIN=$(LINT_GO_TOOLCHAIN) go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m
 	@go run ./cmd/check-defer-close .
+	@$(MAKE) maprange
 
+# The standalone analyzer is the supported lint path. The plugin target is
+# kept for parity with linter/.golangci-maprange.yml, but Go plugins must be
+# built with the exact same toolchain and x/tools version as golangci-lint,
+# which makes it too fragile for the main lint gate.
 build-maprange-linter:
-	@echo "--> Buiding maprange linter"
-	go build -o linter/bin/maprange.so -buildmode=plugin linter/maprange.go
+	@echo "--> Building maprange linter plugin"
+	go build -o linter/bin/maprange.so -buildmode=plugin ./linter
 
-maprange: build-maprange-linter
+maprange:
 	@echo "--> Running maprange linter"
-	@go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m --config linter/.golangci-maprange.yml
+	@mkdir -p $(BUILDDIR)
+	@git diff --no-ext-diff --unified=0 $(MAPRANGE_DIFF_BASE) -- '*.go' > $(MAPRANGE_PATCH)
+	@for file in $$(git ls-files --others --exclude-standard -- '*.go'); do \
+		git diff --no-ext-diff --unified=0 --no-index /dev/null "$$file" >> $(MAPRANGE_PATCH) || true; \
+	done
+	@GOTOOLCHAIN=$(LINT_GO_TOOLCHAIN) go run ./linter -patch $(MAPRANGE_PATCH) ./...
 
 .PHONY: all install build lint build-maprange-linter maprange
