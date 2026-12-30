@@ -25,6 +25,9 @@ type analyzerState struct {
 	once      sync.Once
 	added     map[string][]lineRange
 	err       error
+	pathsOnce sync.Once
+	paths     *pathNormalizer
+	pathsErr  error
 }
 
 func newAnalyzer() *analysis.Analyzer {
@@ -42,6 +45,14 @@ func newAnalyzer() *analysis.Analyzer {
 	}
 	analyzer.Flags.StringVar(&state.patchPath, "patch", "", "path to a unified diff; only map ranges on added lines are reported")
 	return analyzer
+}
+
+func (s *analyzerState) capturedPaths() (*pathNormalizer, error) {
+	s.pathsOnce.Do(func() {
+		s.paths, s.pathsErr = newPathNormalizer()
+	})
+
+	return s.paths, s.pathsErr
 }
 
 // New implements golangci-lint's plugin constructor contract.
@@ -62,6 +73,14 @@ func (s *analyzerState) run(pass *analysis.Pass) (interface{}, error) {
 	addedLines, err := s.loadAddedLines()
 	if err != nil {
 		return nil, err
+	}
+
+	var paths *pathNormalizer
+	if s.patchPath != "" {
+		paths, err = s.capturedPaths()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	for _, file := range pass.Files {
@@ -91,7 +110,7 @@ func (s *analyzerState) run(pass *analysis.Pass) (interface{}, error) {
 				if _, ok := suppressed[line]; ok {
 					return true
 				}
-				if s.patchPath != "" && !isAddedLine(addedLines, filename, line) {
+				if s.patchPath != "" && !isAddedLine(paths, addedLines, filename, line) {
 					return true
 				}
 				pass.Reportf(rangeStmt.Pos(), "range over map detected, which can be non-deterministic")

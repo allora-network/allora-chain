@@ -9,7 +9,8 @@ on:
 
 permissions:
   contents: read
-  # Optional: allow write access to checks to allow the action to annotate code in the PR.
+  # Optional: allow write access to checks to allow the action to annotate
+  # code in the PR.
   checks: write
 
 jobs:
@@ -57,8 +58,13 @@ jobs:
       - name: check-duplicate-routes
         run: make duplicate-routes
         timeout-minutes: 10
+      - name: test-maprange
+        run: go test ./... -count=1
+        working-directory: linter/maprange
+        timeout-minutes: 10
       - name: maprange
         env:
+          MAPRANGE_BASE_FETCH: "true"
           MAPRANGE_BASE: >-
             ${{ github.event_name == 'pull_request'
                 && format('origin/{0}', github.base_ref)
@@ -68,7 +74,9 @@ jobs:
                 && 'merge-base'
                 || 'direct' }}
         run: |
-          if [[ -z "${MAPRANGE_BASE}" || "${MAPRANGE_BASE}" == "0000000000000000000000000000000000000000" ]]; then
+          zero="0000000000000000000000000000000000000000"
+          if [[ -z "${MAPRANGE_BASE}" ]] ||
+             [[ "${MAPRANGE_BASE}" == "${zero}" ]]; then
             unset MAPRANGE_BASE MAPRANGE_BASE_MODE
           fi
           make maprange

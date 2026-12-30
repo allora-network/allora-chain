@@ -37,6 +37,11 @@ itself; CI uses it for push events with `github.event.before`. The helper fails
 when the requested base or merge base cannot be resolved rather than silently
 shrinking the checked patch.
 
+Set `MAPRANGE_BASE_FETCH=true` to let the helper fetch a requested base that is
+not present locally from `origin`, then validate the fetched commit. CI enables
+this for the maprange step so a force-pushed `github.event.before` commit can
+still be recovered when it is available on the remote.
+
 To audit the whole tree, including pre-existing findings, build the analyzer
 and run it without `-patch`:
 

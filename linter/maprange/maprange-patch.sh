@@ -35,14 +35,40 @@ if [[ -z "$base" ]]; then
         base="refs/remotes/origin/HEAD"
     elif git rev-parse --verify --quiet "refs/remotes/origin/dev^{commit}" >/dev/null 2>&1; then
         base="refs/remotes/origin/dev"
+    elif [[ "${MAPRANGE_BASE_FETCH:-false}" == "true" ]]; then
+        base="origin/dev"
     else
         echo "maprange: MAPRANGE_BASE is not set and neither refs/remotes/origin/HEAD nor refs/remotes/origin/dev resolves; set MAPRANGE_BASE explicitly." >&2
         exit 2
     fi
 fi
 
-if ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1; then
-    echo "maprange: MAPRANGE_BASE '${base}' does not resolve to a commit." >&2
+base_exists() {
+    git rev-parse --verify --quiet "${1}^{commit}" >/dev/null 2>&1
+}
+
+requested_base="$base"
+if ! base_exists "$base" && [[ "${MAPRANGE_BASE_FETCH:-false}" == "true" ]]; then
+    fetch_ref="${base#origin/}"
+    fetch_ref="${fetch_ref#refs/remotes/origin/}"
+    echo "maprange: base '${base}' is not available locally; fetching '${fetch_ref}' from origin." >&2
+    if ! git fetch --no-tags origin "$fetch_ref"; then
+        echo "maprange: failed to fetch base '${fetch_ref}' from origin." >&2
+        exit 2
+    fi
+    if ! base_exists "$base"; then
+        # A one-off fetch may only update FETCH_HEAD rather than the
+        # remote-tracking ref. Pin the base to that exact fetched commit.
+        if ! fetched_base="$(git rev-parse --verify --quiet "FETCH_HEAD^{commit}")"; then
+            echo "maprange: base '${requested_base}' still does not resolve after fetching '${fetch_ref}' from origin." >&2
+            exit 2
+        fi
+        base="$fetched_base"
+    fi
+fi
+
+if ! base_exists "$base"; then
+    echo "maprange: MAPRANGE_BASE '${requested_base}' does not resolve to a commit." >&2
     exit 2
 fi
 
@@ -66,7 +92,7 @@ mkdir -p "$(dirname "$patch_path")"
 untracked_list="${patch_path}.untracked"
 trap 'rm -f "$untracked_list"' EXIT
 
-if ! git diff --no-ext-diff --no-color --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$patch_path"; then
+if ! git diff --no-ext-diff --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$patch_path"; then
     echo "maprange: failed to diff tracked files against '${diff_base}'." >&2
     exit 1
 fi
@@ -78,7 +104,7 @@ fi
 
 while IFS= read -r -d '' file; do
     status=0
-    git diff --no-ext-diff --no-color --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$patch_path" || status=$?
+    git diff --no-ext-diff --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$patch_path" || status=$?
     if [[ $status -ne 0 && $status -ne 1 ]]; then
         echo "maprange: git diff --no-index failed for '${file}' (status ${status})." >&2
         exit "$status"

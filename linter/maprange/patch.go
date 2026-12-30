@@ -31,6 +31,7 @@ type hunkHeader struct {
 
 type patchParser struct {
 	added          map[string][]lineRange
+	paths          *pathNormalizer
 	file           fileState
 	sawDiffSection bool
 }
@@ -49,7 +50,13 @@ func (s *analyzerState) loadAddedLines() (map[string][]lineRange, error) {
 			return
 		}
 
-		s.added, s.err = parseAddedLines(string(contents))
+		paths, err := s.capturedPaths()
+		if err != nil {
+			s.err = err
+			return
+		}
+
+		s.added, s.err = parseAddedLinesWithPaths(paths, string(contents))
 		if s.err != nil {
 			s.err = fmt.Errorf("parse patch %q: %w", s.patchPath, s.err)
 		}
@@ -62,12 +69,24 @@ func (s *analyzerState) loadAddedLines() (map[string][]lineRange, error) {
 // complete hunks. Only `+` lines inside a hunk body count as added; context
 // lines advance the new-file line without being recorded.
 func parseAddedLines(patch string) (map[string][]lineRange, error) {
+	paths, err := newPathNormalizer()
+	if err != nil {
+		return nil, err
+	}
+
+	return parseAddedLinesWithPaths(paths, patch)
+}
+
+// parseAddedLinesWithPaths parses a patch using the caller's captured path
+// root, so patch paths and analyzer filenames share one normalization base.
+func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][]lineRange, error) {
 	if strings.TrimSpace(patch) == "" {
 		return map[string][]lineRange{}, nil
 	}
 
 	parser := new(patchParser)
 	parser.added = make(map[string][]lineRange)
+	parser.paths = paths
 	lines := strings.Split(patch, "\n")
 
 	for i := 0; i < len(lines); i++ {
@@ -148,11 +167,11 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		if unquoted, err := strconv.Unquote(path); err == nil {
 			path = unquoted
 		}
-		p.file.currentFile = pathKey(strings.TrimPrefix(path, "b/"))
+		p.file.currentFile = p.paths.key(strings.TrimPrefix(path, "b/"))
 		p.file.destinationDeleted = false
 	case p.file.destinationSeen && p.file.destinationDeleted && strings.HasPrefix(line, "+"):
 		return fmt.Errorf("line %d: deleted destination cannot have added lines", lineNumber)
-	case strings.HasPrefix(line, `\ No newline at end of file`):
+	case line == `\ No newline at end of file`:
 		return nil
 	case strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ"):
 		p.sawDiffSection = true
@@ -243,24 +262,16 @@ func parseHunkBody(lines []string, start int, header hunkHeader, file fileState)
 			return added, i, nil
 		}
 
-		line := lines[i]
+		line := strings.TrimSuffix(lines[i], "\r")
 		lineNumber := i + 1
 
-		if strings.HasPrefix(line, `\`) {
-			// "\ No newline at end of file" markers do not consume lines
-			// from either side of the diff.
+		if line == `\ No newline at end of file` {
+			// The exact no-newline marker does not consume lines from either
+			// side of the diff.
 			continue
 		}
 
 		if line == "" {
-			// Be liberal about blank context lines that lost their leading
-			// space, but only when both sides have room.
-			if oldRemaining > 0 && newRemaining > 0 {
-				oldRemaining--
-				newRemaining--
-				newLine++
-				continue
-			}
 			return nil, 0, fmt.Errorf("line %d: unexpected empty line in hunk for %q", lineNumber, file.currentFile)
 		}
 
@@ -336,8 +347,8 @@ func appendAddedRange(ranges []lineRange, r lineRange) []lineRange {
 	return append(ranges, r)
 }
 
-func isAddedLine(added map[string][]lineRange, filename string, line int) bool {
-	for _, r := range added[pathKey(filename)] {
+func isAddedLine(paths *pathNormalizer, added map[string][]lineRange, filename string, line int) bool {
+	for _, r := range added[paths.key(filename)] {
 		if line >= r.start && line <= r.end {
 			return true
 		}
@@ -345,23 +356,26 @@ func isAddedLine(added map[string][]lineRange, filename string, line int) bool {
 	return false
 }
 
-// pathKey makes analyzer filenames and diff paths comparable regardless of
-// whether either one is absolute or relative to the working directory.
-func pathKey(path string) string {
-	abs, err := filepath.Abs(path)
+// pathNormalizer resolves patch paths and analyzer filenames against one
+// captured working directory. Keeping both sides as cleaned absolute paths
+// avoids an absolute/relative round-trip changing the match.
+type pathNormalizer struct {
+	root string
+}
+
+func newPathNormalizer() (*pathNormalizer, error) {
+	root, err := os.Getwd()
 	if err != nil {
+		return nil, fmt.Errorf("get working directory for patch paths: %w", err)
+	}
+
+	return &pathNormalizer{root: filepath.Clean(root)}, nil
+}
+
+func (p *pathNormalizer) key(path string) string {
+	if filepath.IsAbs(path) {
 		return filepath.Clean(path)
 	}
 
-	cwd, err := os.Getwd()
-	if err != nil {
-		return filepath.Clean(abs)
-	}
-
-	rel, err := filepath.Rel(cwd, abs)
-	if err != nil {
-		return filepath.Clean(abs)
-	}
-
-	return filepath.Clean(rel)
+	return filepath.Join(p.root, path)
 }

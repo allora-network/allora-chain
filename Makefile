@@ -67,13 +67,14 @@ else
 endif
 BUILDDIR ?= $(CURDIR)/build
 
-MAPRANGE_BIN := $(BUILDDIR)/maprange
-MAPRANGE_PATCH ?= $(BUILDDIR)/maprange.patch
+MAPRANGE_BIN := $(abspath $(BUILDDIR))/maprange
+MAPRANGE_PATCH ?= $(abspath $(BUILDDIR))/maprange.patch
 
 # The maprange gate checks only lines added relative to this base. The helper
 # defaults to origin/HEAD (origin/dev in this repository), then origin/dev.
 export MAPRANGE_BASE
 export MAPRANGE_BASE_MODE
+export MAPRANGE_BASE_FETCH
 
 PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 
@@ -120,7 +121,7 @@ lint:
 
 build-maprange:
 	@echo "--> Building standalone maprange analyzer"
-	@mkdir -p $(BUILDDIR)
+	@mkdir -p $(dir $(MAPRANGE_BIN))
 	cd linter/maprange && go build -o $(MAPRANGE_BIN) .
 
 build-maprange-linter:
