@@ -18,6 +18,7 @@ type lineRange struct {
 
 type fileState struct {
 	currentFile        string
+	oldHeaderSeen      bool
 	destinationSeen    bool
 	destinationDeleted bool
 }
@@ -28,17 +29,10 @@ type hunkHeader struct {
 	newCount int
 }
 
-func resetFileState() fileState {
-	return fileState{
-		currentFile:        "",
-		destinationSeen:    false,
-		destinationDeleted: false,
-	}
-}
-
 type patchParser struct {
-	added map[string][]lineRange
-	file  fileState
+	added          map[string][]lineRange
+	file           fileState
+	sawDiffSection bool
 }
 
 // loadAddedLines parses the configured patch once per analyzer instance. An
@@ -68,6 +62,10 @@ func (s *analyzerState) loadAddedLines() (map[string][]lineRange, error) {
 // complete hunks. Only `+` lines inside a hunk body count as added; context
 // lines advance the new-file line without being recorded.
 func parseAddedLines(patch string) (map[string][]lineRange, error) {
+	if strings.TrimSpace(patch) == "" {
+		return map[string][]lineRange{}, nil
+	}
+
 	parser := new(patchParser)
 	parser.added = make(map[string][]lineRange)
 	lines := strings.Split(patch, "\n")
@@ -77,6 +75,7 @@ func parseAddedLines(patch string) (map[string][]lineRange, error) {
 		lineNumber := i + 1
 
 		if strings.HasPrefix(line, "@@") {
+			parser.sawDiffSection = true
 			header, err := parseHunkHeader(line, lineNumber)
 			if err != nil {
 				return nil, err
@@ -102,27 +101,45 @@ func parseAddedLines(patch string) (map[string][]lineRange, error) {
 		}
 	}
 
+	if !parser.sawDiffSection {
+		return nil, fmt.Errorf("no recognized diff section found")
+	}
+
 	return parser.added, nil
 }
 
 // parseMetadataLine handles file-level unified-diff metadata. Hunk headers are
-// consumed by parseAddedLines before this is called.
+// consumed by parseAddedLines before this is called. Unknown or out-of-place
+// content is rejected so malformed patches fail closed.
 func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
+	line = strings.TrimSuffix(line, "\r")
+	if line == "" {
+		return nil
+	}
+
 	switch {
 	case strings.HasPrefix(line, "diff --git "):
-		// A new file section starts here. The following +++ header supplies
-		// the destination state; resetting avoids attributing a hunk to the
-		// previous file if metadata is missing.
-		p.file = resetFileState()
+		// A new file section starts here. The following --- and +++ headers
+		// supply the source and destination state.
+		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
+		p.sawDiffSection = true
 	case strings.HasPrefix(line, "--- "):
 		// The old-file header starts a new file section. The matching +++
 		// header must supply the destination before any hunk.
-		p.file = resetFileState()
+		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
+		p.file.oldHeaderSeen = true
+		p.sawDiffSection = true
 	case strings.HasPrefix(line, "+++ "):
+		if !p.file.oldHeaderSeen {
+			return fmt.Errorf("line %d: destination header appears before a --- old-file header", lineNumber)
+		}
+
 		// Git separates the path from optional timestamp metadata with a
 		// tab. Do not trim other whitespace: spaces are valid in paths.
 		path := parseDiffPath(strings.TrimPrefix(line, "+++ "))
+		p.file.oldHeaderSeen = false
 		p.file.destinationSeen = true
+		p.sawDiffSection = true
 		if path == "/dev/null" {
 			p.file.currentFile = ""
 			p.file.destinationDeleted = true
@@ -135,9 +152,43 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		p.file.destinationDeleted = false
 	case p.file.destinationSeen && p.file.destinationDeleted && strings.HasPrefix(line, "+"):
 		return fmt.Errorf("line %d: deleted destination cannot have added lines", lineNumber)
+	case strings.HasPrefix(line, `\ No newline at end of file`):
+		return nil
+	case strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ"):
+		p.sawDiffSection = true
+		return nil
+	case isGitMetadataLine(line):
+		return nil
+	case strings.HasPrefix(line, "+"),
+		strings.HasPrefix(line, "-"),
+		strings.HasPrefix(line, " "),
+		strings.HasPrefix(line, `\`):
+		return fmt.Errorf("line %d: unexpected diff content outside a hunk: %q", lineNumber, line)
+	default:
+		return fmt.Errorf("line %d: unrecognized patch content %q", lineNumber, line)
 	}
 
 	return nil
+}
+
+// isGitMetadataLine reports whether line is standard git file-level metadata
+// that does not affect the added-line ranges.
+func isGitMetadataLine(line string) bool {
+	switch {
+	case strings.HasPrefix(line, "index "),
+		strings.HasPrefix(line, "old mode "),
+		strings.HasPrefix(line, "new mode "),
+		strings.HasPrefix(line, "new file mode "),
+		strings.HasPrefix(line, "deleted file mode "),
+		strings.HasPrefix(line, "similarity index "),
+		strings.HasPrefix(line, "dissimilarity index "),
+		strings.HasPrefix(line, "rename from "),
+		strings.HasPrefix(line, "rename to "),
+		strings.HasPrefix(line, "copy from "),
+		strings.HasPrefix(line, "copy to "):
+		return true
+	}
+	return false
 }
 
 // parseDiffPath strips the tab-delimited timestamp metadata git can append to

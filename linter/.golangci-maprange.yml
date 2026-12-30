@@ -14,10 +14,10 @@ linters:
 linters-settings:
   custom:
     maprange:
-      path: linter/bin/maprange.so
+      path: bin/maprange.so
       description: "Detects range loops over maps"
 
-issues:      
+issues:
   max-issues-per-linter: 10000
   max-same-issues: 10000
 

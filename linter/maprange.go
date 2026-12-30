@@ -66,7 +66,7 @@ func (s *analyzerState) run(pass *analysis.Pass) (interface{}, error) {
 
 	for _, file := range pass.Files {
 		filename := pass.Fset.PositionFor(file.Pos(), false).Filename
-		if strings.HasSuffix(filename, "_test.go") {
+		if strings.HasSuffix(filename, "_test.go") || ast.IsGenerated(file) {
 			continue
 		}
 

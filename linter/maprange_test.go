@@ -216,6 +216,61 @@ func TestLoadAddedLinesCachesResultsAndErrors(t *testing.T) {
 	require.Equal(t, firstErr.Error(), secondErr.Error())
 }
 
+func TestParseAddedLinesRejectsGarbage(t *testing.T) {
+	_, err := parseAddedLines("this is not a diff\n")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "unrecognized patch content")
+}
+
+func TestParseAddedLinesRejectsMetadataWithoutDiffSection(t *testing.T) {
+	_, err := parseAddedLines("index 1111111..2222222 100644\n")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "no recognized diff section")
+}
+
+func TestParseAddedLinesAcceptsEmptyPatch(t *testing.T) {
+	for _, patch := range []string{"", "\n", "  \n\t\n"} {
+		added, err := parseAddedLines(patch)
+		require.NoError(t, err)
+		require.Empty(t, added)
+	}
+}
+
+func TestParseAddedLinesAcceptsStandardMetadata(t *testing.T) {
+	patch := `diff --git a/old.go b/new.go
+old mode 100644
+new mode 100755
+similarity index 90%
+rename from old.go
+rename to new.go
+diff --git a/a.go b/b.go
+similarity index 100%
+copy from a.go
+copy to b.go
+diff --git a/image.png b/image.png
+index 1111111..2222222 100644
+Binary files a/image.png and b/image.png differ
+`
+
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
+	require.Empty(t, added)
+}
+
+func TestParseAddedLinesRejectsStrayHunkLines(t *testing.T) {
+	header := "diff --git a/foo.go b/foo.go\n" +
+		"--- a/foo.go\n" +
+		"+++ b/foo.go\n" +
+		"@@ -0,0 +1,1 @@\n" +
+		"+one\n"
+
+	for _, stray := range []string{"+two", " context", "-removed", `\ stray`} {
+		_, err := parseAddedLines(header + stray + "\n")
+		require.Error(t, err, "stray line %q", stray)
+		require.Contains(t, err.Error(), "outside a hunk", "stray line %q", stray)
+	}
+}
+
 func TestParseAddedLinesRequiresDestinationHeader(t *testing.T) {
 	patch := `diff --git a/foo.go b/foo.go
 --- a/foo.go
