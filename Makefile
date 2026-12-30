@@ -67,6 +67,15 @@ else
 endif
 BUILDDIR ?= $(CURDIR)/build
 
+MAPRANGE_BIN := $(abspath $(BUILDDIR))/maprange
+MAPRANGE_PATCH ?= $(abspath $(BUILDDIR))/maprange.patch
+
+# The maprange gate checks only lines added relative to this base. The helper
+# defaults to origin/HEAD (origin/dev in this repository), then origin/dev.
+export MAPRANGE_BASE
+export MAPRANGE_BASE_MODE
+export MAPRANGE_BASE_FETCH
+
 PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 
 ###########
@@ -108,14 +117,22 @@ lint:
 	@go run ./linter/check-defer-close .
 	@go run ./linter/fuzz-transitions
 	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
+	@$(MAKE) maprange
+
+build-maprange:
+	@echo "--> Building standalone maprange analyzer"
+	@mkdir -p "$(dir $(MAPRANGE_BIN))"
+	cd linter/maprange && go build -o "$(MAPRANGE_BIN)" .
 
 build-maprange-linter:
-	@echo "--> Buiding maprange linter"
-	cd linter/maprange && go build -o bin/maprange.so -buildmode=plugin maprange.go
+	@echo "--> Building maprange linter plugin"
+	@mkdir -p linter/maprange/bin
+	cd linter/maprange && go build -o bin/maprange.so -buildmode=plugin .
 
-maprange: build-maprange-linter
+maprange: build-maprange
 	@echo "--> Running maprange linter"
-	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m --config linter/maprange/.golangci-maprange.yml
+	@linter/maprange/maprange-patch.sh "$(MAPRANGE_PATCH)"
+	@"$(MAPRANGE_BIN)" -patch "$(MAPRANGE_PATCH)" ./...
 
 duplicate-routes:
 	@echo "--> Running duplicate route linter"
@@ -139,4 +156,4 @@ integration-test:
 		go test -count=1 -timeout 30m -run '^TestExternalMultiTestSuite$$' ./test/integration/ -v || status=1; \
 	exit $$status
 
-.PHONY: all install build lint build-maprange-linter maprange duplicate-routes
+.PHONY: all install build lint build-maprange build-maprange-linter maprange duplicate-routes

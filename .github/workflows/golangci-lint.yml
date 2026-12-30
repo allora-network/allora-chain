@@ -9,7 +9,8 @@ on:
 
 permissions:
   contents: read
-  # Optional: allow write access to checks to allow the action to annotate code in the PR.
+  # Optional: allow write access to checks to allow the action to annotate
+  # code in the PR.
   checks: write
 
 jobs:
@@ -36,6 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           # Not `stable`. The custom analyzers link golang.org/x/tools,
@@ -54,4 +57,32 @@ jobs:
         timeout-minutes: 10
       - name: check-duplicate-routes
         run: make duplicate-routes
+        timeout-minutes: 10
+      - name: test-maprange
+        run: go test ./... -count=1
+        working-directory: linter/maprange
+        timeout-minutes: 10
+      - name: maprange
+        env:
+          MAPRANGE_BASE_FETCH: "true"
+          MAPRANGE_BASE: >-
+            ${{ github.event_name == 'pull_request'
+                && format('origin/{0}', github.base_ref)
+                || github.event.before }}
+          MAPRANGE_BASE_MODE: >-
+            ${{ github.event_name == 'pull_request'
+                && 'merge-base'
+                || 'direct' }}
+        run: |
+          zero="0000000000000000000000000000000000000000"
+          if [[ -z "${MAPRANGE_BASE}" ]] ||
+             [[ "${MAPRANGE_BASE}" == "${zero}" ]]; then
+            # An initial push has no before commit. Compare against dev in
+            # merge-base mode so a release branch does not audit the whole
+            # tree as if every line were new.
+            MAPRANGE_BASE=origin/dev
+            MAPRANGE_BASE_MODE=merge-base
+            export MAPRANGE_BASE MAPRANGE_BASE_MODE
+          fi
+          make maprange
         timeout-minutes: 10
