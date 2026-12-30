@@ -525,6 +525,110 @@ func TestParseAddedLinesAcceptsMetadataOnlyFileSections(t *testing.T) {
 	}
 }
 
+func TestParseAddedLinesRejectsTruncatedNewFileSections(t *testing.T) {
+	tests := map[string]struct {
+		patch   string
+		wantErr string
+	}{
+		"nonempty destination": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000..3333333\n",
+			wantErr: "incomplete",
+		},
+		"full nonempty destination": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000000000000000000000000000000000000..1111111111111111111111111111111111111111\n",
+			wantErr: "incomplete",
+		},
+		"nonempty destination before next diff": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000..3333333\n" +
+				"diff --git a/other.go b/other.go\n" +
+				"old mode 100644\n" +
+				"new mode 100755\n",
+			wantErr: "incomplete",
+		},
+		"nonempty destination before textual header": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000..3333333\n" +
+				"--- a/other.go\n" +
+				"+++ b/other.go\n" +
+				"@@ -0,0 +1 @@\n" +
+				"+package other\n",
+			wantErr: "incomplete",
+		},
+		"missing destination": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n",
+			wantErr: "incomplete",
+		},
+		"conflicting empty destination": {
+			patch: "diff --git a/new.go b/new.go\n" +
+				"new file mode 100644\n" +
+				"index 0000000..3333333\n" +
+				"index 0000000..e69de29\n",
+			wantErr: "duplicate index metadata",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := parsePatch(t, test.patch)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), test.wantErr)
+		})
+	}
+}
+
+func TestParseAddedLinesAcceptsEmptyNewFileSections(t *testing.T) {
+	tests := map[string]string{
+		"abbreviated SHA-1": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..e69de29\n",
+		"full SHA-1": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n",
+		"minimum abbreviation": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..e69d\n",
+		"abbreviated SHA-256": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..473a0f4\n",
+		"full SHA-256": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813b4\n",
+		"empty file before next section": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..e69de29\n" +
+			"diff --git a/other.go b/other.go\n" +
+			"old mode 100644\n" +
+			"new mode 100755\n",
+	}
+
+	for name, patch := range tests {
+		t.Run(name, func(t *testing.T) {
+			added, err := parsePatch(t, patch)
+			require.NoError(t, err)
+			require.Empty(t, added)
+		})
+	}
+}
+
+func TestParseAddedLinesAcceptsNewBinaryFile(t *testing.T) {
+	patch := "diff --git a/image.png b/image.png\n" +
+		"new file mode 100644\n" +
+		"index 0000000..1234567\n" +
+		"Binary files /dev/null and b/image.png differ\n"
+
+	added, err := parsePatch(t, patch)
+	require.NoError(t, err)
+	require.Empty(t, added)
+}
+
 func TestParseAddedLinesRequiresDestinationHeader(t *testing.T) {
 	patch := `diff --git a/foo.go b/foo.go
 --- a/foo.go

@@ -11,6 +11,12 @@ import (
 
 var hunkHeaderPattern = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$`)
 
+const (
+	emptyBlobSHA1       = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+	emptyBlobSHA256     = "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813b4"
+	minBlobAbbreviation = 4
+)
+
 type lineRange struct {
 	start int
 	end   int
@@ -58,6 +64,9 @@ type fileState struct {
 	phase              sectionPhase
 	destinationDeleted bool
 	pending            pendingMetadata
+	newFile            bool
+	destinationBlob    string
+	contentSeen        bool
 }
 
 type hunkHeader struct {
@@ -136,6 +145,7 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 				return nil, err
 			}
 			parser.file.phase = sectionHunkComplete
+			parser.file.contentSeen = true
 			parser.addRanges(ranges)
 			i = nextLine - 1
 			continue
@@ -149,8 +159,8 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 	if parser.file.phase == sectionNone {
 		return nil, fmt.Errorf("no recognized diff section found")
 	}
-	if !parser.file.sectionComplete() {
-		return nil, fmt.Errorf("patch ended with an incomplete file section")
+	if err := parser.file.validateComplete(); err != nil {
+		return nil, fmt.Errorf("patch ended with an incomplete file section: %w", err)
 	}
 
 	return parser.added, nil
@@ -172,8 +182,10 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		// supply the source and destination state. A section that ends after
 		// its header (or only metadata that does not describe a complete
 		// change) is truncated, not an empty diff.
-		if p.file.phase != sectionNone && !p.file.sectionComplete() {
-			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
+		if p.file.phase != sectionNone {
+			if err := p.file.validateComplete(); err != nil {
+				return fmt.Errorf("line %d: previous diff section is incomplete: %w", lineNumber, err)
+			}
 		}
 		p.file = fileState{phase: sectionMetadataPending} //nolint:exhaustruct // Zero value resets per-file state.
 	case strings.HasPrefix(line, "--- "):
@@ -185,6 +197,16 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		if (p.file.phase == sectionMetadataPending || p.file.phase == sectionMetadataOnly) &&
 			p.file.pending != pendingNone {
 			return fmt.Errorf("line %d: textual header follows an unfinished metadata pair", lineNumber)
+		}
+		if p.file.phase == sectionMetadataOnly {
+			// "--- /dev/null" continues a new-file section; any other old path
+			// starts a new section, so the previous one must be complete.
+			oldPath := parseDiffPath(strings.TrimPrefix(line, "--- "))
+			if oldPath != "/dev/null" {
+				if err := p.file.validateComplete(); err != nil {
+					return fmt.Errorf("line %d: previous diff section is incomplete: %w", lineNumber, err)
+				}
+			}
 		}
 		// The old-file header starts a new file section. The matching +++
 		// header must supply the destination before any hunk.
@@ -219,12 +241,13 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 				return fmt.Errorf("line %d: binary marker follows an unfinished metadata pair", lineNumber)
 			}
 			p.file.phase = sectionMetadataOnly
+			p.file.contentSeen = true
 			return nil
 		default:
 			return fmt.Errorf("line %d: binary marker is not allowed after textual headers", lineNumber)
 		}
 	case metadata != metadataNone:
-		if err := p.file.applyMetadata(metadata); err != nil {
+		if err := p.file.applyMetadata(metadata, line); err != nil {
 			return fmt.Errorf("line %d: %w", lineNumber, err)
 		}
 		return nil
@@ -246,21 +269,52 @@ func (f fileState) hasDestination() bool {
 	return f.phase == sectionDestinationSeen || f.phase == sectionHunkComplete
 }
 
-// sectionComplete reports whether the current file section has everything a
+// validateComplete reports whether the current file section has everything a
 // valid diff needs: a consumed hunk for a textual section, or a complete
 // metadata-only change (mode, rename, copy, empty file, or binary). A pending
 // metadata pair makes the section incomplete even if another pair completed.
-func (f fileState) sectionComplete() bool {
+//
+// A metadata-only new-file section is complete only when its destination blob
+// is the empty blob. Without that proof, a section that stops after
+// "new file mode" and a nonempty index line is a truncated nonempty file, not
+// an empty-file creation.
+func (f fileState) validateComplete() error {
 	if f.pending != pendingNone {
-		return false
+		return fmt.Errorf("unfinished metadata pair")
 	}
 
 	switch f.phase {
-	case sectionMetadataOnly, sectionHunkComplete:
-		return true
+	case sectionHunkComplete:
+		return nil
+	case sectionMetadataOnly:
+		if !f.newFile || f.contentSeen {
+			return nil
+		}
+		if f.destinationBlob == "" {
+			return fmt.Errorf("new file section has no content and no index destination blob")
+		}
+		if !isEmptyBlob(f.destinationBlob) {
+			return fmt.Errorf("new file section has no content but destination blob %q is not the empty blob", f.destinationBlob)
+		}
+		return nil
 	default:
+		return fmt.Errorf("missing file content")
+	}
+}
+
+// isEmptyBlob reports whether hash is a Git abbreviation of the empty blob.
+// Both SHA-1 and SHA-256 repositories use the same minimum abbreviation length
+// as Git, four hexadecimal characters.
+func isEmptyBlob(hash string) bool {
+	hash = strings.ToLower(hash)
+	if len(hash) < minBlobAbbreviation || len(hash) > len(emptyBlobSHA256) {
 		return false
 	}
+	if !isHex(hash) {
+		return false
+	}
+
+	return strings.HasPrefix(emptyBlobSHA1, hash) || strings.HasPrefix(emptyBlobSHA256, hash)
 }
 
 // classifyMetadata recognizes git's file-level metadata lines. Classifying once
@@ -297,7 +351,7 @@ func classifyMetadata(line string) metadataKind {
 // applyMetadata validates one metadata line and updates the pending-pair
 // state. Metadata is only meaningful in a metadata-only section; once textual
 // headers start, any metadata line is a malformed patch.
-func (f *fileState) applyMetadata(kind metadataKind) error {
+func (f *fileState) applyMetadata(kind metadataKind, line string) error {
 	switch f.phase {
 	case sectionNone:
 		return fmt.Errorf("metadata line appears outside a diff section")
@@ -308,7 +362,17 @@ func (f *fileState) applyMetadata(kind metadataKind) error {
 	}
 
 	switch kind {
-	case metadataIndex, metadataSimilarityIndex, metadataDissimilarityIndex:
+	case metadataIndex:
+		if f.destinationBlob != "" {
+			return fmt.Errorf("duplicate index metadata")
+		}
+		destination, err := parseIndexDestination(line)
+		if err != nil {
+			return err
+		}
+		f.destinationBlob = destination
+		return nil
+	case metadataSimilarityIndex, metadataDissimilarityIndex:
 		return nil
 	case metadataOldMode:
 		if f.pending&pendingOldMode != 0 {
@@ -325,6 +389,9 @@ func (f *fileState) applyMetadata(kind metadataKind) error {
 	case metadataNewFileMode, metadataDeletedFileMode:
 		if f.pending != pendingNone || f.phase == sectionMetadataOnly {
 			return fmt.Errorf("file mode metadata appears out of order")
+		}
+		if kind == metadataNewFileMode {
+			f.newFile = true
 		}
 		f.phase = sectionMetadataOnly
 	case metadataRenameFrom:
@@ -377,6 +444,41 @@ func parseDiffPath(path string) string {
 		path = path[:tab]
 	}
 	return path
+}
+
+// parseIndexDestination extracts the destination blob from an index metadata
+// line. Both blob IDs must be Git-style hexadecimal object names; anything else
+// is malformed and fails closed.
+func parseIndexDestination(line string) (string, error) {
+	rest := strings.TrimPrefix(line, "index ")
+	if space := strings.IndexByte(rest, ' '); space >= 0 {
+		rest = rest[:space]
+	}
+
+	oldBlob, newBlob, found := strings.Cut(rest, "..")
+	if !found || !isBlobID(oldBlob) || !isBlobID(newBlob) {
+		return "", fmt.Errorf("malformed index metadata %q", line)
+	}
+
+	return newBlob, nil
+}
+
+func isBlobID(text string) bool {
+	return len(text) >= minBlobAbbreviation && len(text) <= len(emptyBlobSHA256) && isHex(text)
+}
+
+func isHex(text string) bool {
+	for _, char := range text {
+		switch {
+		case char >= '0' && char <= '9':
+		case char >= 'a' && char <= 'f':
+		case char >= 'A' && char <= 'F':
+		default:
+			return false
+		}
+	}
+
+	return text != ""
 }
 
 func parseHunkHeader(line string, lineNumber int) (hunkHeader, error) {
