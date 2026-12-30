@@ -37,6 +37,11 @@ itself; CI uses it for push events with `github.event.before`. The helper fails
 when the requested base or merge base cannot be resolved rather than silently
 shrinking the checked patch.
 
+On an initial push, including a new `release-*` branch, `github.event.before`
+is empty or all zeros. CI then uses `MAPRANGE_BASE=origin/dev` with
+`MAPRANGE_BASE_MODE=merge-base`, so the gate checks only the commits that differ
+from dev instead of treating the whole tree as newly added.
+
 Set `MAPRANGE_BASE_FETCH=true` to let the helper fetch a requested base that is
 not present locally from `origin`, then validate the fetched commit. CI enables
 this for the maprange step so a force-pushed `github.event.before` commit can

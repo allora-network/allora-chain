@@ -66,17 +66,9 @@ func main() {
 }
 
 func (s *analyzerState) run(pass *analysis.Pass) (interface{}, error) {
-	addedLines, err := s.loadAddedLines()
-	if err != nil {
-		return nil, err
-	}
-
-	var paths *pathNormalizer
-	if s.patchPath != "" {
-		paths, err = s.capturedPaths()
-		if err != nil {
-			return nil, err
-		}
+	s.initialize()
+	if s.err != nil {
+		return nil, s.err
 	}
 
 	for _, file := range pass.Files {
@@ -106,7 +98,7 @@ func (s *analyzerState) run(pass *analysis.Pass) (interface{}, error) {
 				if _, ok := suppressed[line]; ok {
 					return true
 				}
-				if s.patchPath != "" && !isAddedLine(paths, addedLines, filename, line) {
+				if s.patchPath != "" && !isAddedLine(s.paths, s.added, filename, line) {
 					return true
 				}
 				pass.Reportf(rangeStmt.Pos(), "range over map detected, which can be non-deterministic")

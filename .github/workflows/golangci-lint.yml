@@ -77,11 +77,11 @@ jobs:
           zero="0000000000000000000000000000000000000000"
           if [[ -z "${MAPRANGE_BASE}" ]] ||
              [[ "${MAPRANGE_BASE}" == "${zero}" ]]; then
-            # An initial push has no before commit. Diff the whole tree
-            # against the empty tree instead of letting the helper pick the
-            # just-pushed branch as its own base and audit nothing.
-            MAPRANGE_BASE="$(git hash-object -w -t tree /dev/null)"
-            MAPRANGE_BASE_MODE=direct
+            # An initial push has no before commit. Compare against dev in
+            # merge-base mode so a release branch does not audit the whole
+            # tree as if every line were new.
+            MAPRANGE_BASE=origin/dev
+            MAPRANGE_BASE_MODE=merge-base
             export MAPRANGE_BASE MAPRANGE_BASE_MODE
           fi
           make maprange

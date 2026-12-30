@@ -126,16 +126,6 @@ fi
 patch_dir="$(dirname "$patch_path")"
 mkdir -p "$patch_dir"
 
-# Keep the legacy sidecar path guarded even though the untracked list is now
-# allocated with mktemp. Existing callers may still have a stale
-# ${patch_path}.untracked that must not be a symlink, Go source, or tracked
-# file.
-sidecar_path="${patch_path}.untracked"
-if path_is_unsafe "$sidecar_path"; then
-    echo "maprange: untracked list path must not name a symlinked, Go source, or tracked file." >&2
-    exit 2
-fi
-
 # Write both temporary files in the destination directory so the final mv is
 # atomic. A failure leaves any pre-existing patch untouched.
 tmp_patch=""
@@ -153,6 +143,19 @@ trap cleanup EXIT
 tmp_patch="$(mktemp "${patch_dir%/}/.maprange-patch.XXXXXX")"
 untracked_list="$(mktemp "${patch_dir%/}/.maprange-untracked.XXXXXX")"
 
+if ! git ls-files -s -z -- '*.go' > "$untracked_list"; then
+    echo "maprange: failed to list tracked Go files." >&2
+    exit 1
+fi
+while IFS= read -r -d '' entry; do
+    mode="${entry%% *}"
+    if [[ "$mode" == "120000" ]]; then
+        path="${entry#*$'\t'}"
+        echo "maprange: tracked Go symlink '${path}' is not supported; replace it with a regular file." >&2
+        exit 2
+    fi
+done < "$untracked_list"
+
 if ! git diff --no-ext-diff --no-textconv --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$tmp_patch"; then
     echo "maprange: failed to diff tracked files against '${diff_base}'." >&2
     exit 1
@@ -164,6 +167,10 @@ if ! git ls-files --others --exclude-standard -z -- '*.go' > "$untracked_list"; 
 fi
 
 while IFS= read -r -d '' file; do
+    if [[ -L "$file" ]]; then
+        echo "maprange: untracked Go symlink '${file}' is not supported; replace it with a regular file." >&2
+        exit 2
+    fi
     status=0
     git diff --no-ext-diff --no-textconv --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$tmp_patch" || status=$?
     if [[ $status -ne 0 && $status -ne 1 ]]; then

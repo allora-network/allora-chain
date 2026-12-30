@@ -586,7 +586,6 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, "dir"), 0o700))
 	writeFile("dir/tracked.txt", "nested\n")
 	require.NoError(t, os.Symlink(filepath.Join(repo, "tracked.txt"), filepath.Join(repo, "link.patch")))
-	require.NoError(t, os.Symlink(filepath.Join(repo, "tracked.txt"), filepath.Join(repo, "out.patch.untracked")))
 	require.NoError(t, os.Symlink(filepath.Join(repo, "untracked-target.txt"), filepath.Join(repo, "link-untracked.patch")))
 	runGit("add", "file.go", "tracked.txt", "dir/tracked.txt")
 	runGit("commit", "-q", "-m", "initial")
@@ -597,7 +596,6 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 		"untracked go":        "out.go",
 		"tracked nested":      "dir/tracked.txt",
 		"symlinked":           "link.patch",
-		"sidecar symlink":     "out.patch",
 		"symlinked untracked": "link-untracked.patch",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -617,6 +615,46 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 	contents, err = os.ReadFile(filepath.Join(repo, "untracked-target.txt"))
 	require.NoError(t, err)
 	require.Equal(t, "leave me\n", string(contents))
+}
+
+func TestMapRangePatchHelperRejectsGoSymlinks(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	t.Run("tracked", func(t *testing.T) {
+		repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+		writeFile("target.go", "package sample\n")
+		require.NoError(t, os.Symlink("target.go", filepath.Join(repo, "link.go")))
+		runGit("add", "target.go", "link.go")
+		runGit("commit", "-q", "-m", "initial")
+
+		patchPath := filepath.Join(t.TempDir(), "maprange.patch")
+		cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+		cmd.Dir = repo
+		cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+		output, err := cmd.CombinedOutput()
+		require.Error(t, err)
+		require.Contains(t, string(output), "tracked Go symlink")
+		require.Contains(t, string(output), "link.go")
+	})
+
+	t.Run("untracked", func(t *testing.T) {
+		repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+		writeFile("target.go", "package sample\n")
+		runGit("add", "target.go")
+		runGit("commit", "-q", "-m", "initial")
+		require.NoError(t, os.Symlink("target.go", filepath.Join(repo, "untracked-link.go")))
+
+		patchPath := filepath.Join(t.TempDir(), "maprange.patch")
+		cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+		cmd.Dir = repo
+		cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+		output, err := cmd.CombinedOutput()
+		require.Error(t, err)
+		require.Contains(t, string(output), "untracked Go symlink")
+		require.Contains(t, string(output), "untracked-link.go")
+	})
 }
 
 func TestMapRangePatchHelperPreservesDestinationOnFailure(t *testing.T) {

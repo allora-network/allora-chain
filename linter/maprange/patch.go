@@ -16,16 +16,24 @@ type lineRange struct {
 	end   int
 }
 
+type sectionPhase int
+
+const (
+	sectionNone sectionPhase = iota
+	sectionMetadataOnly
+	sectionOldHeaderSeen
+	sectionDestinationSeen
+	sectionHunkComplete
+)
+
 type fileState struct {
 	currentFile        string
-	oldHeaderSeen      bool
-	destinationSeen    bool
+	phase              sectionPhase
 	destinationDeleted bool
-	hunkSeen           bool
 	oldModeSeen        bool
 	renameFromSeen     bool
 	copyFromSeen       bool
-	complete           bool
+	metadataComplete   bool
 }
 
 type hunkHeader struct {
@@ -38,6 +46,7 @@ type patchParser struct {
 	added          map[string][]lineRange
 	paths          *pathNormalizer
 	file           fileState
+	sectionStarted bool
 	sawDiffSection bool
 }
 
@@ -109,7 +118,7 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 			if err != nil {
 				return nil, err
 			}
-			if !parser.file.destinationSeen {
+			if !parser.file.hasDestination() {
 				return nil, fmt.Errorf("line %d: hunk header appears before a +++ destination header", lineNumber)
 			}
 			if parser.file.destinationDeleted && header.newCount > 0 {
@@ -120,7 +129,7 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 			if err != nil {
 				return nil, err
 			}
-			parser.file.hunkSeen = true
+			parser.file.phase = sectionHunkComplete
 			parser.addRanges(ranges)
 			i = nextLine - 1
 			continue
@@ -134,7 +143,7 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 	if !parser.sawDiffSection {
 		return nil, fmt.Errorf("no recognized diff section found")
 	}
-	if !parser.file.sectionComplete() {
+	if !parser.sectionStarted || !parser.file.sectionComplete() {
 		return nil, fmt.Errorf("patch ended with an incomplete file section")
 	}
 
@@ -156,32 +165,33 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		// supply the source and destination state. A section that ends after
 		// its header (or only metadata that does not describe a complete
 		// change) is truncated, not an empty diff.
-		if p.sawDiffSection && !p.file.sectionComplete() {
+		if p.sectionStarted && !p.file.sectionComplete() {
 			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
 		}
 		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
+		p.sectionStarted = true
 		p.sawDiffSection = true
 	case strings.HasPrefix(line, "--- "):
 		// A second textual header before the previous section reaches a
 		// destination/hunk means the previous section was truncated.
-		if (p.file.oldHeaderSeen || p.file.destinationSeen) && !p.file.sectionComplete() {
+		if p.sectionStarted &&
+			(p.file.phase == sectionOldHeaderSeen || p.file.phase == sectionDestinationSeen) {
 			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
 		}
 		// The old-file header starts a new file section. The matching +++
 		// header must supply the destination before any hunk.
-		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
-		p.file.oldHeaderSeen = true
+		p.file = fileState{phase: sectionOldHeaderSeen} //nolint:exhaustruct // Zero value resets per-file state.
+		p.sectionStarted = true
 		p.sawDiffSection = true
 	case strings.HasPrefix(line, "+++ "):
-		if !p.file.oldHeaderSeen {
+		if p.file.phase != sectionOldHeaderSeen {
 			return fmt.Errorf("line %d: destination header appears before a --- old-file header", lineNumber)
 		}
 
 		// Git separates the path from optional timestamp metadata with a
 		// tab. Do not trim other whitespace: spaces are valid in paths.
 		path := parseDiffPath(strings.TrimPrefix(line, "+++ "))
-		p.file.oldHeaderSeen = false
-		p.file.destinationSeen = true
+		p.file.phase = sectionDestinationSeen
 		p.sawDiffSection = true
 		if path == "/dev/null" {
 			p.file.currentFile = ""
@@ -193,12 +203,16 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		}
 		p.file.currentFile = p.paths.key(strings.TrimPrefix(path, "b/"))
 		p.file.destinationDeleted = false
-	case p.file.destinationSeen && p.file.destinationDeleted && strings.HasPrefix(line, "+"):
+	case p.file.hasDestination() && p.file.destinationDeleted && strings.HasPrefix(line, "+"):
 		return fmt.Errorf("line %d: deleted destination cannot have added lines", lineNumber)
 	case line == `\ No newline at end of file`:
 		return nil
 	case strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ"):
-		p.file.complete = true
+		if p.file.phase == sectionNone {
+			p.file.phase = sectionMetadataOnly
+		}
+		p.file.metadataComplete = true
+		p.sectionStarted = true
 		p.sawDiffSection = true
 		return nil
 	case isGitMetadataLine(line):
@@ -216,45 +230,55 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	return nil
 }
 
+// hasDestination reports whether the section has a destination header,
+// including after it has consumed a hunk.
+func (f fileState) hasDestination() bool {
+	return f.phase == sectionDestinationSeen || f.phase == sectionHunkComplete
+}
+
 // sectionComplete reports whether the current file section has everything a
 // valid diff needs: a consumed hunk for a textual section, or a complete
 // metadata-only change (mode, rename, copy, empty file, or binary).
 func (f fileState) sectionComplete() bool {
-	if f.destinationSeen {
-		return f.hunkSeen
-	}
-	if f.oldHeaderSeen {
+	switch f.phase {
+	case sectionMetadataOnly:
+		return f.metadataComplete
+	case sectionHunkComplete:
+		return true
+	default:
 		return false
 	}
-
-	return f.complete
 }
 
 // noteMetadata records whether the metadata seen so far forms a complete
 // file change on its own. Mode, rename, copy, and empty-file changes can be
 // complete without ---/+++ headers; an index line alone cannot.
 func (f *fileState) noteMetadata(line string) {
+	if f.phase == sectionNone {
+		f.phase = sectionMetadataOnly
+	}
+
 	switch {
 	case strings.HasPrefix(line, "old mode "):
 		f.oldModeSeen = true
 	case strings.HasPrefix(line, "new mode "):
 		if f.oldModeSeen {
-			f.complete = true
+			f.metadataComplete = true
 		}
 	case strings.HasPrefix(line, "new file mode "),
 		strings.HasPrefix(line, "deleted file mode "):
-		f.complete = true
+		f.metadataComplete = true
 	case strings.HasPrefix(line, "rename from "):
 		f.renameFromSeen = true
 	case strings.HasPrefix(line, "rename to "):
 		if f.renameFromSeen {
-			f.complete = true
+			f.metadataComplete = true
 		}
 	case strings.HasPrefix(line, "copy from "):
 		f.copyFromSeen = true
 	case strings.HasPrefix(line, "copy to "):
 		if f.copyFromSeen {
-			f.complete = true
+			f.metadataComplete = true
 		}
 	}
 }
