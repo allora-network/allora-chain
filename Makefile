@@ -21,7 +21,7 @@ LEDGER_ENABLED ?= true
 build_tags = netgo
 ifeq ($(LEDGER_ENABLED),true)
 	ifeq ($(CGO_ENABLED),0)
-        $(warning LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable))
+	ledger_cgo_warning := $(warning LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable))
 	else
 	ifeq ($(OS),Windows_NT)
 	GCCEXE = $(shell where gcc.exe 2> NUL)
@@ -33,7 +33,7 @@ ifeq ($(LEDGER_ENABLED),true)
 	else
 	UNAME_S = $(shell uname -s)
 	ifeq ($(UNAME_S),OpenBSD)
-                $(warning OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
+		ledger_openbsd_warning := $(warning OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
 	else
 		GCC = $(shell command -v gcc 2> /dev/null)
 		ifeq ($(GCC),)
@@ -104,6 +104,8 @@ build-maprange-linter:
 
 maprange: build-maprange-linter
 	@echo "--> Running maprange linter"
-	@go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m --config linter/.golangci-maprange.yml
+	# golangci-lint loads the maprange plugin into its own process, so the host
+	# must be built with cgo as well.
+	@CGO_ENABLED=1 go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m --config linter/.golangci-maprange.yml
 
 .PHONY: all install build lint build-maprange-linter maprange
