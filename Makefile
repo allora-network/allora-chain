@@ -29,14 +29,6 @@ endif
 # Sanitized version for filenames: strip leading v, replace / with -
 BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 
-# build-all-platforms is always non-Ledger. Set this before the Ledger
-# conditional below so it also skips the host GCC checks; a command-line
-# LEDGER_ENABLED value cannot re-enable them for this goal.
-ifneq ($(filter build-all-platforms,$(MAKECMDGOALS)),)
-override LEDGER_ENABLED := false
-override BUILD_TAGS := $(filter-out ledger,$(BUILD_TAGS))
-endif
-
 # process build tags
 LEDGER_ENABLED ?= true
 build_tags = netgo
@@ -94,6 +86,7 @@ else
 	BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)'
 endif
 BUILDDIR ?= $(CURDIR)/build
+BUILD_OUTPUT ?= $(BUILDDIR)/
 
 PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 
@@ -117,24 +110,24 @@ init:
 build: export GOOS := $(GOOS)
 build:
 	mkdir -p $(BUILDDIR)/
-	GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/ github.com/allora-network/allora-chain/cmd/allorad
+	GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILD_OUTPUT) github.com/allora-network/allora-chain/cmd/allorad
 
 build-local-edits: export GOOS := $(GOOS)
 build-local-edits:
 	mkdir -p $(BUILDDIR)/
-	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/ github.com/allora-network/allora-chain/cmd/allorad
+	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILD_OUTPUT) github.com/allora-network/allora-chain/cmd/allorad
 
-# Cross-builds are always cgo-free, including when invoked from a native macOS
-# host. Ledger is disabled for this goal before the tag/GCC checks above.
-build-all-platforms: override CGO_ENABLED := 0
+# Each sub-make parses its own command line with cgo disabled and Ledger off,
+# so cross-builds skip host GCC checks without affecting other goals in the
+# invoking make.
 build-all-platforms:
 	mkdir -p $(BUILDDIR)/
-	GOOS=linux GOARCH=amd64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_amd64 github.com/allora-network/allora-chain/cmd/allorad
-	GOOS=linux GOARCH=arm64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_arm64 github.com/allora-network/allora-chain/cmd/allorad
-	GOOS=darwin GOARCH=amd64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_darwin_amd64 github.com/allora-network/allora-chain/cmd/allorad
-	GOOS=darwin GOARCH=arm64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_darwin_arm64 github.com/allora-network/allora-chain/cmd/allorad
-	GOOS=windows GOARCH=amd64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_windows_amd64 github.com/allora-network/allora-chain/cmd/allorad
-	GOOS=windows GOARCH=arm64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_windows_arm64 github.com/allora-network/allora-chain/cmd/allorad
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=linux GOARCH=amd64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_amd64
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=linux GOARCH=arm64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_arm64
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=darwin GOARCH=amd64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_darwin_amd64
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=darwin GOARCH=arm64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_darwin_arm64
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=windows GOARCH=amd64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_windows_amd64
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=windows GOARCH=arm64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_windows_arm64
 
 lint:
 	@echo "--> Running linter"
