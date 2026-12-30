@@ -44,6 +44,12 @@ git clone -b <latest-release-tag> https://github.com/allora-network/allora-chain
 cd allora-chain && make install
 ```
 
+Native macOS source builds use cgo for Keychain and Ledger support; other host/target combinations default to cgo-free builds without Ledger. To opt in on a native platform with the required C toolchain, run:
+
+```sh
+CGO_ENABLED=1 LEDGER_ENABLED=true make install
+```
+
 Note: Depending on your `go` setup you may need to add `$GOPATH/bin` to your `$PATH`.
 
 ```

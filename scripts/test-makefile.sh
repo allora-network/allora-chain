@@ -83,7 +83,8 @@ assert_not_contains() {
 }
 
 # Windows_NT describes the host OS, not the shell that executes recipes.
-for posix_shell in /bin/sh /bin/bash 'C:\Program Files\Git\usr\bin\sh.exe'; do
+for posix_shell in /bin/sh /bin/bash /usr/bin/sh.exe sh.exe SH.EXE Sh.Exe \
+	'C:\Program Files\Git\usr\bin\sh.exe'; do
 	capture_make run_make -n OS=Windows_NT SHELL="$posix_shell" \
 		HOST_OS=Linux CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
 	assert_make_succeeded "POSIX shell selection ($posix_shell)"
@@ -93,7 +94,7 @@ for posix_shell in /bin/sh /bin/bash 'C:\Program Files\Git\usr\bin\sh.exe'; do
 		"Windows host with $posix_shell does not use cmd.exe validation"
 done
 
-for cmd_shell in sh.exe SH.EXE cmd CMD cmd.exe CMD.EXE 'C:\Windows\System32\cmd.exe'; do
+for cmd_shell in cmd CMD cmd.exe CMD.EXE 'C:\Windows\System32\cmd.exe'; do
 	capture_make run_make -n OS=Windows_NT SHELL="$cmd_shell" \
 		HOST_OS=Windows CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
 	assert_make_succeeded "cmd.exe shell selection ($cmd_shell)"
@@ -102,6 +103,21 @@ for cmd_shell in sh.exe SH.EXE cmd CMD cmd.exe CMD.EXE 'C:\Windows\System32\cmd.
 	assert_not_contains "$make_output" "command -v gcc" \
 		"Windows host with $cmd_shell does not use POSIX validation"
 done
+
+# Native Windows make can default SHELL to a bare sh.exe even though recipes
+# run through cmd.exe. Set SHELL from a makefile to give it a file origin.
+native_shell_wrapper=$tmpdir/native-windows-shell.mk
+cat >"$native_shell_wrapper" <<'EOF'
+SHELL := sh.exe
+include Makefile
+EOF
+capture_make run_make -n -f "$native_shell_wrapper" OS=Windows_NT \
+	HOST_OS=Windows CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
+assert_make_succeeded "native Windows sh.exe fallback"
+assert_contains "$make_output" "where gcc.exe" \
+	"native Windows make's default-origin sh.exe uses cmd.exe gcc validation"
+assert_not_contains "$make_output" "command -v gcc" \
+	"native Windows make's default-origin sh.exe does not use POSIX validation"
 
 capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
 	HOST_OS=Windows CGO_ENABLED=0 LEDGER_ENABLED=true check-ledger-toolchain

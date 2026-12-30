@@ -21,8 +21,11 @@ SHELL_BASENAME_LC := $(call shell_name_lc,$(SHELL_BASENAME))
 ifeq ($(SHELL_PATH),)
 RECIPE_SHELL := cmd
 else ifeq ($(SHELL_PATH_LC),sh.exe)
-# A path-less sh.exe is Windows make's cmd fallback, not MSYS.
+# A caller-selected bare sh.exe is MSYS/Cygwin's POSIX shell. When it comes
+# from make itself, it is the native Windows cmd.exe fallback.
+ifeq ($(filter command line environment environment override,$(origin SHELL)),)
 RECIPE_SHELL := cmd
+endif
 else ifneq ($(filter cmd cmd.exe,$(SHELL_BASENAME_LC)),)
 RECIPE_SHELL := cmd
 endif
