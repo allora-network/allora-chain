@@ -254,6 +254,7 @@ func NewAlloraApp(
 		BankKeeper:      app.BankKeeper,
 		FeeMarketKeeper: app.FeeMarketKeeper,
 		CircuitKeeper:   &app.CircuitBreakerKeeper,
+		LastBlockHeight: app.LastBlockHeight,
 	}
 	anteHandler, err := NewAnteHandler(anteOptions)
 	if err != nil {

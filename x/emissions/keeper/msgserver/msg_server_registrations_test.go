@@ -8,6 +8,7 @@ import (
 	"github.com/cometbft/cometbft/crypto/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 
 	alloraMath "github.com/allora-network/allora-chain/math"
 	"github.com/allora-network/allora-chain/x/emissions/types"
@@ -387,5 +388,60 @@ func (s *MsgServerTestSuite) TestRegistrationErrors() {
 			_, err := msgServer.Register(ctx, msg)
 			s.Require().ErrorIs(err, tc.expectedError)
 		})
+	}
+}
+
+func (s *MsgServerTestSuite) TestRegisterRejectsBlockedOwnerAddress() {
+	ctx, msgServer := s.Ctx(), s.EmissionsMsgServer()
+	topicId := uint64(1)
+	s.Require().NoError(s.TopicKeeper().ActivateTopic(ctx, topicId, types.TopicStatusChangeReason_TOPIC_STATUS_CHANGE_REASON_UNSPECIFIED, alloraMath.ZeroDec(), alloraMath.ZeroDec()))
+
+	moduleParams, err := s.ParamsKeeper().GetParams(ctx)
+	s.Require().NoError(err)
+
+	blockedModules := []string{
+		authtypes.ModuleName,
+		"bonded_tokens_pool",
+		"not_bonded_tokens_pool",
+		types.AlloraStakingAccountName,
+		types.AlloraRewardsAccountName,
+		types.AlloraPendingRewardForDelegatorAccountName,
+		"distribution",
+	}
+
+	for _, isReputer := range []bool{false, true} {
+		for _, moduleName := range blockedModules {
+			role := "worker"
+			if isReputer {
+				role = "reputer"
+			}
+			s.Run(role+"_"+moduleName, func() {
+				sender := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
+				s.FundAccount(moduleParams.RegistrationFee.Int64(), sender)
+				balanceBefore := s.BankKeeper().GetBalance(ctx, sender, "uallo").Amount
+
+				_, err := msgServer.Register(ctx, &types.RegisterRequest{
+					Sender:    sender.String(),
+					TopicId:   topicId,
+					IsReputer: isReputer,
+					Owner:     authtypes.NewModuleAddress(moduleName).String(),
+				})
+				s.Require().ErrorIs(err, types.ErrBlockedOwnerAddress)
+
+				balanceAfter := s.BankKeeper().GetBalance(ctx, sender, "uallo").Amount
+				s.Require().Equal(balanceBefore.String(), balanceAfter.String(),
+					"blocked owner rejection must not charge registration fee")
+
+				if isReputer {
+					reg, regErr := s.ReputerLossKeeper().IsReputerRegisteredInTopic(ctx, topicId, sender.String())
+					s.Require().NoError(regErr)
+					s.Require().False(reg)
+				} else {
+					reg, regErr := s.WorkerKeeper().IsWorkerRegisteredInTopic(ctx, topicId, sender.String())
+					s.Require().NoError(regErr)
+					s.Require().False(reg)
+				}
+			})
+		}
 	}
 }
