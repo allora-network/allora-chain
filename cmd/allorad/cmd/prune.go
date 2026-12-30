@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 
 	dbm "github.com/cosmos/cosmos-db"
@@ -88,6 +89,17 @@ Supported app-db-backend types include 'goleveldb', 'rocksdb', 'pebbledb'.`,
 			latestHeight := rootmulti.GetLatestVersion(db)
 			if latestHeight <= 0 {
 				return fmt.Errorf("the database has no valid heights to prune, the latest height: %v", latestHeight)
+			}
+
+			if pruningOptions.Strategy == pruningtypes.PruningNothing {
+				cmd.Println("pruning strategy is nothing; no heights pruned")
+				return nil
+			}
+			if pruningOptions.KeepRecent > uint64(math.MaxInt64) {
+				return fmt.Errorf("pruning-keep-recent %d exceeds the maximum supported height", pruningOptions.KeepRecent)
+			}
+			if pruningOptions.KeepRecent >= uint64(latestHeight) {
+				return fmt.Errorf("pruning-keep-recent %d must be less than the latest height %d", pruningOptions.KeepRecent, latestHeight)
 			}
 
 			pruningHeight := latestHeight - int64(pruningOptions.KeepRecent)
