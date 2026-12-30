@@ -27,7 +27,7 @@ The Makefile selects cgo and Ledger support from the host and target:
 
 - Native macOS (`HOST_OS=Darwin`, target `GOOS=darwin`) defaults to `CGO_ENABLED=1`, which keeps the Keychain keyring backend and Ledger hardware-wallet support available.
 - Other host/target combinations default to `CGO_ENABLED=0` and build without the `ledger` build tag.
-- An explicit `CGO_ENABLED` value always wins. `LEDGER_ENABLED` defaults to `true`, but Ledger is only added to the build tags when cgo is enabled and the host is not OpenBSD. Set `LEDGER_ENABLED=false` to build without Ledger even when cgo is enabled.
+- An explicit `CGO_ENABLED` value always wins. `LEDGER_ENABLED` defaults to `true`, but Ledger is only added to the build tags when cgo is enabled and neither the host nor the target is OpenBSD. Set `LEDGER_ENABLED=false` to build without Ledger even when cgo is enabled.
 - `make build-all-platforms` runs each cross-build in a sub-make with cgo and Ledger disabled. A manual `GOOS`/`GOARCH` cross-build follows the same defaults unless you explicitly opt in.
 
 To opt into cgo and Ledger on a native platform with the required C toolchain and Ledger support:
