@@ -3,9 +3,11 @@ COMMIT := $(shell git log -1 --format='%H')
 
 # Keep GOOS visible to the conditionals below, but do not export it globally:
 # host-side tools must not inherit a cross-build target. Build targets export
-# it target-specifically, and host tool commands pin GOOS=$(HOST_GOOS).
+# GOOS target-specifically, and host tool commands pin both GOOS=$(HOST_GOOS)
+# and GOARCH=$(HOST_GOARCH).
 GOOS ?= $(shell go env GOOS)
 HOST_GOOS := $(shell go env GOHOSTOS)
+HOST_GOARCH := $(shell go env GOHOSTARCH)
 
 # cgo is no longer needed for wasm, but native macOS builds still need it for
 # the Keychain keyring backend and Ledger hardware-wallet support. Cross-builds
@@ -119,19 +121,19 @@ build-all-platforms:
 
 lint:
 	@echo "--> Running linter"
-	@GOOS=$(HOST_GOOS) go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m
-	@GOOS=$(HOST_GOOS) go run ./cmd/check-defer-close .
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./cmd/check-defer-close .
 
 build-maprange-linter:
 	@echo "--> Buiding maprange linter"
 	# Go plugins must be built for the host that loads them and require cgo, so
-	# pin GOOS to the host and keep CGO_ENABLED=1 even for cross-build runs.
-	GOOS=$(HOST_GOOS) CGO_ENABLED=1 go build -o linter/bin/maprange.so -buildmode=plugin linter/maprange.go
+	# pin GOOS/GOARCH to the host and keep CGO_ENABLED=1 for cross-build runs.
+	GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1 go build -o linter/bin/maprange.so -buildmode=plugin linter/maprange.go
 
 maprange: build-maprange-linter
 	@echo "--> Running maprange linter"
 	# golangci-lint loads the maprange plugin into its own process, so the host
-	# must be built for the host OS with cgo enabled as well.
-	@GOOS=$(HOST_GOOS) CGO_ENABLED=1 go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m --config linter/.golangci-maprange.yml
+	# must be built for the host OS/architecture with cgo enabled as well.
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1 go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m --config linter/.golangci-maprange.yml
 
 .PHONY: all install build build-all-platforms lint build-maprange-linter maprange
