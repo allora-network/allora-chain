@@ -1,12 +1,16 @@
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 COMMIT := $(shell git log -1 --format='%H')
 
-# cgo is no longer needed for wasm, but it is still required on macOS for the
-# Keychain keyring backend and for Ledger hardware-wallet support. Default to
-# cgo on Darwin so existing Keychain-backed keys and Ledger support keep
-# working; default to a static, portable cgo-free build everywhere else.
-# Set CGO_ENABLED=0 explicitly on macOS to opt out of Keychain/Ledger support.
-ifeq ($(shell uname -s),Darwin)
+# Export GOOS so cross-compilation is visible both to the conditionals below
+# and to recipes. Command-line/environment GOOS values take precedence.
+GOOS ?= $(shell go env GOOS)
+export GOOS
+
+# cgo is no longer needed for wasm, but native macOS builds still need it for
+# the Keychain keyring backend and Ledger hardware-wallet support. Cross-builds
+# and non-Darwin hosts default to a static, portable cgo-free build. Set
+# CGO_ENABLED=0 explicitly on macOS to opt out of Keychain/Ledger support.
+ifeq ($(shell uname -s)/$(GOOS),Darwin/darwin)
 CGO_ENABLED ?= 1
 else
 CGO_ENABLED ?= 0
@@ -97,6 +101,18 @@ build-local-edits:
 	mkdir -p $(BUILDDIR)/
 	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/ github.com/allora-network/allora-chain/cmd/allorad
 
+# Cross-builds must stay cgo-free even on a native macOS host. Recurse into
+# `build` with CGO_ENABLED=0, LEDGER_ENABLED=false, and an explicit GOOS so
+# each sub-make drops the ledger tag from BUILD_FLAGS.
+build-all-platforms: export LEDGER_ENABLED := false
+build-all-platforms:
+	$(MAKE) build CGO_ENABLED=0 GOOS=linux GOARCH=amd64 BUILDDIR=$(BUILDDIR)/linux-amd64
+	$(MAKE) build CGO_ENABLED=0 GOOS=linux GOARCH=arm64 BUILDDIR=$(BUILDDIR)/linux-arm64
+	$(MAKE) build CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 BUILDDIR=$(BUILDDIR)/darwin-amd64
+	$(MAKE) build CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 BUILDDIR=$(BUILDDIR)/darwin-arm64
+	$(MAKE) build CGO_ENABLED=0 GOOS=windows GOARCH=amd64 BUILDDIR=$(BUILDDIR)/windows-amd64
+	$(MAKE) build CGO_ENABLED=0 GOOS=windows GOARCH=arm64 BUILDDIR=$(BUILDDIR)/windows-arm64
+
 lint:
 	@echo "--> Running linter"
 	@go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m
@@ -114,4 +130,4 @@ maprange: build-maprange-linter
 	# must be built with cgo as well.
 	@CGO_ENABLED=1 go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.60.3 run --timeout=10m --config linter/.golangci-maprange.yml
 
-.PHONY: all install build lint build-maprange-linter maprange
+.PHONY: all install build build-all-platforms lint build-maprange-linter maprange
