@@ -9,7 +9,8 @@ on:
 
 permissions:
   contents: read
-  # Optional: allow write access to checks to allow the action to annotate code in the PR.
+  # Optional: allow write access to checks to allow the action to annotate
+  # code in the PR.
   checks: write
 
 jobs:
@@ -51,12 +52,41 @@ jobs:
           go-version-file: go.mod
       - name: maprange
         env:
-          MAPRANGE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
-          MAPRANGE_BASE_MODE: ${{ github.event_name == 'pull_request' && 'merge-base' || 'direct' }}
+          MAPRANGE_BASE: >-
+            ${{ github.event_name == 'pull_request'
+                && format('origin/{0}', github.base_ref)
+                || github.event.before }}
+          MAPRANGE_BASE_MODE: >-
+            ${{ github.event_name == 'pull_request'
+                && 'merge-base'
+                || 'direct' }}
         run: |
-          if [ -z "${MAPRANGE_BASE}" ] || [ "${MAPRANGE_BASE}" = "0000000000000000000000000000000000000000" ]; then
-            echo "maprange: no base commit is available for this event (initial push?); set MAPRANGE_BASE explicitly so coverage is not skipped." >&2
+          if [ -z "${MAPRANGE_BASE}" ] || \
+             [ "${MAPRANGE_BASE}" = \
+               "0000000000000000000000000000000000000000" ]; then
+            echo "maprange: no base commit is available for this event" \
+                 "(initial push?); set MAPRANGE_BASE explicitly so coverage" \
+                 "is not skipped." >&2
             exit 1
+          fi
+          if ! git cat-file -e "${MAPRANGE_BASE}^{commit}" 2>/dev/null; then
+            fetch_ref="${MAPRANGE_BASE#origin/}"
+            echo "maprange: base '${MAPRANGE_BASE}' is not available" \
+                 "locally; fetching '${fetch_ref}'."
+            if ! git fetch --no-tags origin "$fetch_ref"; then
+              echo "maprange: failed to fetch base '${fetch_ref}' from" \
+                   "origin; cannot compute coverage." >&2
+              exit 1
+            fi
+            if ! git cat-file -e "${MAPRANGE_BASE}^{commit}" 2>/dev/null; then
+              if ! fetched_base="$(git rev-parse --verify --quiet \
+                  FETCH_HEAD^{commit})"; then
+                echo "maprange: fetched '${fetch_ref}' but could not resolve" \
+                     "it as a commit." >&2
+                exit 1
+              fi
+              MAPRANGE_BASE="$fetched_base"
+            fi
           fi
           make maprange MAPRANGE_BASE="${MAPRANGE_BASE}"
         timeout-minutes: 10

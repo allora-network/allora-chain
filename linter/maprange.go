@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/types"
 	"strings"
+	"sync"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/singlechecker"
@@ -13,30 +14,41 @@ import (
 
 const ignoreDirective = "maprange:ignore"
 
-var patchPath string
-
-func init() {
-	Analyzer.Flags.StringVar(&patchPath, "patch", "", "path to a unified diff; only map ranges on added lines are reported")
-}
+var Analyzer = newAnalyzer()
 
 var AnalyzerPlugin = map[string]*analysis.Analyzer{
 	"maprange": Analyzer,
 }
 
-var Analyzer = &analysis.Analyzer{
-	Name:             "maprange",
-	Doc:              "check for range loops over maps",
-	Run:              run,
-	URL:              "",
-	Flags:            flag.FlagSet{Usage: nil},
-	RunDespiteErrors: false,
-	Requires:         nil,
-	ResultType:       nil,
-	FactTypes:        nil,
+type analyzerState struct {
+	patchPath string
+	once      sync.Once
+	added     map[string][]lineRange
+	err       error
 }
 
-func New(conf any) ([]*analysis.Analyzer, error) {
-	return []*analysis.Analyzer{Analyzer}, nil
+func newAnalyzer() *analysis.Analyzer {
+	state := new(analyzerState)
+	analyzer := &analysis.Analyzer{
+		Name:             "maprange",
+		Doc:              "check for range loops over maps",
+		Run:              state.run,
+		URL:              "",
+		Flags:            flag.FlagSet{Usage: nil},
+		RunDespiteErrors: false,
+		Requires:         nil,
+		ResultType:       nil,
+		FactTypes:        nil,
+	}
+	analyzer.Flags.StringVar(&state.patchPath, "patch", "", "path to a unified diff; only map ranges on added lines are reported")
+	return analyzer
+}
+
+// New implements golangci-lint's plugin constructor contract.
+//
+//nolint:unparam // The plugin API requires the error return.
+func New(_ any) ([]*analysis.Analyzer, error) {
+	return []*analysis.Analyzer{newAnalyzer()}, nil
 }
 
 // main allows the analyzer to run on its own with `go run ./linter ./...`.
@@ -46,8 +58,8 @@ func main() {
 	singlechecker.Main(Analyzer)
 }
 
-func run(pass *analysis.Pass) (interface{}, error) {
-	addedLines, err := loadAddedLines(patchPath)
+func (s *analyzerState) run(pass *analysis.Pass) (interface{}, error) {
+	addedLines, err := s.loadAddedLines()
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +91,7 @@ func run(pass *analysis.Pass) (interface{}, error) {
 				if _, ok := ignored[line]; ok {
 					return true
 				}
-				if patchPath != "" && !isAddedLine(addedLines, filename, line) {
+				if s.patchPath != "" && !isAddedLine(addedLines, filename, line) {
 					return true
 				}
 				pass.Reportf(rangeStmt.Pos(), "range over map detected, which can be non-deterministic")

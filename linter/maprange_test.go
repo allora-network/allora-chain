@@ -16,6 +16,22 @@ func TestMapRangeLinter(t *testing.T) {
 	analysistest.Run(t, testdataDir, Analyzer, "maprangetest")
 }
 
+func TestNewAnalyzerUsesFreshState(t *testing.T) {
+	first := newAnalyzer()
+	second := newAnalyzer()
+	require.NotSame(t, first, second)
+
+	require.NoError(t, first.Flags.Set("patch", "first.patch"))
+	require.Equal(t, "first.patch", first.Flags.Lookup("patch").Value.String())
+	require.Empty(t, second.Flags.Lookup("patch").Value.String())
+
+	pluginAnalyzers, err := New(nil)
+	require.NoError(t, err)
+	require.Len(t, pluginAnalyzers, 1)
+	require.NotSame(t, Analyzer, pluginAnalyzers[0])
+	require.Empty(t, pluginAnalyzers[0].Flags.Lookup("patch").Value.String())
+}
+
 func testdataDir(t *testing.T) string {
 	t.Helper()
 
@@ -108,6 +124,18 @@ func TestParseAddedLinesPreservesWhitespaceInPaths(t *testing.T) {
 	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[pathKey("dir with spaces/file.go")])
 }
 
+func TestParseAddedLinesStripsTimestampMetadata(t *testing.T) {
+	patch := "diff --git a/foo.go b/foo.go\n" +
+		"--- a/foo.go\t2026-01-02 03:04:05 +0000\n" +
+		"+++ b/foo.go\t2026-01-02 03:04:05 +0000\n" +
+		"@@ -0,0 +1,1 @@\n" +
+		"+package foo\n"
+
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
+	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[pathKey("foo.go")])
+}
+
 func TestParseAddedLinesNoNewlineMarkers(t *testing.T) {
 	patch := `diff --git a/foo.go b/foo.go
 --- a/foo.go
@@ -139,7 +167,9 @@ func TestLoadAddedLinesPropagatesParseError(t *testing.T) {
 	patchPath := filepath.Join(t.TempDir(), "bad.patch")
 	require.NoError(t, os.WriteFile(patchPath, []byte("@@ not a hunk header\n"), 0o600))
 
-	_, err := loadAddedLines(patchPath)
+	state := new(analyzerState)
+	state.patchPath = patchPath
+	_, err := state.loadAddedLines()
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "parse patch")
 	require.Contains(t, err.Error(), "hunk header")
@@ -159,25 +189,29 @@ func TestLoadAddedLinesCachesResultsAndErrors(t *testing.T) {
 		"@@ -0,0 +9,1 @@\n" +
 		"+package foo\n"
 
+	state := new(analyzerState)
+	state.patchPath = patchPath
 	require.NoError(t, os.WriteFile(patchPath, []byte(firstPatch), 0o600))
-	first, err := loadAddedLines(patchPath)
+	first, err := state.loadAddedLines()
 	require.NoError(t, err)
 	require.Equal(t, []lineRange{{start: 1, end: 1}}, first[pathKey("foo.go")])
 
 	// Rewriting the same path must not change the cached result.
 	require.NoError(t, os.WriteFile(patchPath, []byte(secondPatch), 0o600))
-	second, err := loadAddedLines(patchPath)
+	second, err := state.loadAddedLines()
 	require.NoError(t, err)
 	require.Equal(t, first, second)
 
 	badPatchPath := filepath.Join(dir, "bad.patch")
+	badState := new(analyzerState)
+	badState.patchPath = badPatchPath
 	require.NoError(t, os.WriteFile(badPatchPath, []byte("@@ not a hunk header\n"), 0o600))
-	_, firstErr := loadAddedLines(badPatchPath)
+	_, firstErr := badState.loadAddedLines()
 	require.Error(t, firstErr)
 
 	// Errors are cached too: fixing the file does not change the result.
 	require.NoError(t, os.WriteFile(badPatchPath, []byte(firstPatch), 0o600))
-	_, secondErr := loadAddedLines(badPatchPath)
+	_, secondErr := badState.loadAddedLines()
 	require.Error(t, secondErr)
 	require.Equal(t, firstErr.Error(), secondErr.Error())
 }
