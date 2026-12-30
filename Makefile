@@ -1,6 +1,12 @@
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 COMMIT := $(shell git log -1 --format='%H')
 
+# No code in this repo (or its dependencies) requires cgo anymore. Default to a
+# static, portable build; set CGO_ENABLED=1 to opt back in (Ledger hardware
+# wallet support is the only feature that needs it).
+CGO_ENABLED ?= 0
+export CGO_ENABLED
+
 # don't override user values
 ifeq (,$(VERSION))
   VERSION := $(shell git describe --exact-match 2>/dev/null)
@@ -14,6 +20,9 @@ endif
 LEDGER_ENABLED ?= true
 build_tags = netgo
 ifeq ($(LEDGER_ENABLED),true)
+	ifeq ($(CGO_ENABLED),0)
+        $(warning LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable))
+	else
 	ifeq ($(OS),Windows_NT)
 	GCCEXE = $(shell where gcc.exe 2> NUL)
 	ifeq ($(GCCEXE),)
@@ -24,7 +33,7 @@ ifeq ($(LEDGER_ENABLED),true)
 	else
 	UNAME_S = $(shell uname -s)
 	ifeq ($(UNAME_S),OpenBSD)
-		$(warning OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
+                $(warning OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
 	else
 		GCC = $(shell command -v gcc 2> /dev/null)
 		ifeq ($(GCC),)
@@ -32,6 +41,7 @@ ifeq ($(LEDGER_ENABLED),true)
 		else
 			build_tags += ledger
 		endif
+	endif
 	endif
 	endif
 endif
@@ -88,7 +98,9 @@ lint:
 
 build-maprange-linter:
 	@echo "--> Buiding maprange linter"
-	go build -o linter/bin/maprange.so -buildmode=plugin linter/maprange.go
+	# Go plugins require cgo, so keep this helper on CGO_ENABLED=1 even though
+	# the chain itself builds cgo-free.
+	CGO_ENABLED=1 go build -o linter/bin/maprange.so -buildmode=plugin linter/maprange.go
 
 maprange: build-maprange-linter
 	@echo "--> Running maprange linter"
