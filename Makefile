@@ -13,10 +13,17 @@ HOST_GOARCH := $(shell go env GOHOSTARCH)
 # only when the actual recipe shell is cmd.exe (or make's Windows default).
 RECIPE_SHELL := posix
 ifeq ($(OS),Windows_NT)
-SHELL_BASENAME := $(notdir $(subst \,/,$(subst ",,$(strip $(SHELL)))))
-ifeq ($(SHELL_BASENAME),)
+SHELL_PATH := $(subst \,/,$(subst ",,$(strip $(SHELL))))
+SHELL_BASENAME := $(notdir $(SHELL_PATH))
+shell_name_lc = $(subst C,c,$(subst M,m,$(subst D,d,$(subst S,s,$(subst H,h,$(subst E,e,$(subst X,x,$1)))))))
+SHELL_PATH_LC := $(call shell_name_lc,$(SHELL_PATH))
+SHELL_BASENAME_LC := $(call shell_name_lc,$(SHELL_BASENAME))
+ifeq ($(SHELL_PATH),)
 RECIPE_SHELL := cmd
-else ifneq ($(filter cmd.exe CMD.EXE Cmd.exe Cmd.Exe cmd.EXE,$(SHELL_BASENAME)),)
+else ifeq ($(SHELL_PATH_LC),sh.exe)
+# A path-less sh.exe is Windows make's cmd fallback, not MSYS.
+RECIPE_SHELL := cmd
+else ifneq ($(filter cmd cmd.exe,$(SHELL_BASENAME_LC)),)
 RECIPE_SHELL := cmd
 endif
 endif

@@ -93,13 +93,15 @@ for posix_shell in /bin/sh /bin/bash 'C:\Program Files\Git\usr\bin\sh.exe'; do
 		"Windows host with $posix_shell does not use cmd.exe validation"
 done
 
-capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
-	HOST_OS=Windows CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
-assert_make_succeeded "cmd.exe shell selection"
-assert_contains "$make_output" "where gcc.exe" \
-	"Windows host with cmd.exe uses cmd.exe gcc validation"
-assert_not_contains "$make_output" "command -v gcc" \
-	"Windows host with cmd.exe does not use POSIX validation"
+for cmd_shell in sh.exe SH.EXE cmd CMD cmd.exe CMD.EXE 'C:\Windows\System32\cmd.exe'; do
+	capture_make run_make -n OS=Windows_NT SHELL="$cmd_shell" \
+		HOST_OS=Windows CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
+	assert_make_succeeded "cmd.exe shell selection ($cmd_shell)"
+	assert_contains "$make_output" "where gcc.exe" \
+		"Windows host with $cmd_shell uses cmd.exe gcc validation"
+	assert_not_contains "$make_output" "command -v gcc" \
+		"Windows host with $cmd_shell does not use POSIX validation"
+done
 
 capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
 	HOST_OS=Windows CGO_ENABLED=0 LEDGER_ENABLED=true check-ledger-toolchain
