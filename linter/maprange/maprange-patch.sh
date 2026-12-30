@@ -15,6 +15,35 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$repo_root"
 
+# Resolve symlinks (macOS /var -> /private/var) before comparing the patch
+# path with the worktree, so a tracked file cannot be truncated through an
+# absolute path that only textually misses the repo prefix.
+resolve_path() {
+    local path="$1" dir base
+    dir="$(dirname "$path")"
+    base="$(basename "$path")"
+    if [[ -d "$dir" ]]; then
+        printf '%s/%s\n' "$(cd "$dir" && pwd -P)" "$base"
+    else
+        printf '%s\n' "$path"
+    fi
+}
+repo_root="$(resolve_path "$repo_root")"
+patch_path_abs="$(resolve_path "$patch_path")"
+
+patch_path_rel=""
+case "$patch_path_abs" in
+    "$repo_root"/*) patch_path_rel="${patch_path_abs#"$repo_root"/}" ;;
+    /*) ;;
+    *) patch_path_rel="$patch_path_abs" ;;
+esac
+if [[ "$patch_path" == *.go ]] || {
+    [[ -n "$patch_path_rel" ]] && git ls-files --error-unmatch -- "$patch_path_rel" >/dev/null 2>&1
+}; then
+    echo "maprange: patch path must not name a Go source or tracked file." >&2
+    exit 2
+fi
+
 base_mode="${MAPRANGE_BASE_MODE:-merge-base}"
 case "$base_mode" in
     merge-base|direct)
@@ -44,7 +73,8 @@ if [[ -z "$base" ]]; then
 fi
 
 base_exists() {
-    git rev-parse --verify --quiet "${1}^{commit}" >/dev/null 2>&1
+    git rev-parse --verify --quiet "${1}^{commit}" >/dev/null 2>&1 ||
+        git rev-parse --verify --quiet "${1}^{tree}" >/dev/null 2>&1
 }
 
 requested_base="$base"

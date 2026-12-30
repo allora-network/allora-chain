@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -351,6 +352,30 @@ func TestParseAddedLinesRejectsTruncatedHunks(t *testing.T) {
 	}
 }
 
+func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
+	tests := map[string]string{
+		"diff header only": "diff --git a/foo.go b/foo.go\n",
+		"index only": "diff --git a/foo.go b/foo.go\n" +
+			"index 1111111..2222222 100644\n",
+		"old header only": "diff --git a/foo.go b/foo.go\n" +
+			"--- a/foo.go\n",
+		"header before complete section": "diff --git a/foo.go b/foo.go\n" +
+			"diff --git a/bar.go b/bar.go\n" +
+			"--- a/bar.go\n" +
+			"+++ b/bar.go\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package bar\n",
+	}
+
+	for name, patch := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := parseAddedLines(patch)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "incomplete")
+		})
+	}
+}
+
 func TestParseAddedLinesRequiresDestinationHeader(t *testing.T) {
 	patch := `diff --git a/foo.go b/foo.go
 --- a/foo.go
@@ -530,6 +555,62 @@ func TestMapRangePatchHelperTreatsGoFilesAsText(t *testing.T) {
 	require.Contains(t, string(patch), "+const newValue = 2")
 	require.Contains(t, string(patch), "+const untrackedValue = 3")
 	require.NotContains(t, string(patch), "Binary files")
+}
+
+func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+	writeFile("file.go", "package sample\n")
+	writeFile("tracked.txt", "keep me\n")
+	runGit("add", "file.go", "tracked.txt")
+	runGit("commit", "-q", "-m", "initial")
+
+	for name, path := range map[string]string{
+		"go source":      "file.go",
+		"tracked file":   "tracked.txt",
+		"untracked go":   "out.go",
+		"tracked nested": "tracked.txt",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), filepath.Join(repo, path)) //nolint:gosec // G204: the helper path is fixed.
+			cmd.Dir = repo
+			cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+			output, err := cmd.CombinedOutput()
+			require.Error(t, err)
+			require.Contains(t, string(output), "must not name a Go source or tracked file")
+		})
+	}
+
+	contents, err := os.ReadFile(filepath.Join(repo, "tracked.txt"))
+	require.NoError(t, err)
+	require.Equal(t, "keep me\n", string(contents))
+}
+
+func TestMapRangePatchHelperAuditsFullTreeFromEmptyBase(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+	writeFile("file.go", "package sample\n")
+	runGit("add", "file.go")
+	runGit("commit", "-q", "-m", "initial")
+	emptyTree := strings.TrimSpace(runGit("hash-object", "-w", "-t", "tree", "/dev/null"))
+
+	patchPath := filepath.Join(t.TempDir(), "maprange.patch")
+	cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed.
+	cmd.Dir = repo
+	cmd.Env = append(gitEnv, "MAPRANGE_BASE="+emptyTree, "MAPRANGE_BASE_MODE=direct")
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	patch, err := os.ReadFile(patchPath)
+	require.NoError(t, err)
+	require.Contains(t, string(patch), "+++ b/file.go")
+	require.Contains(t, string(patch), "+package sample")
 }
 
 func TestMapRangePatchHelperFetchesMissingBase(t *testing.T) {

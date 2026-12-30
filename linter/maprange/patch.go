@@ -21,6 +21,10 @@ type fileState struct {
 	oldHeaderSeen      bool
 	destinationSeen    bool
 	destinationDeleted bool
+	oldModeSeen        bool
+	renameFromSeen     bool
+	copyFromSeen       bool
+	complete           bool
 }
 
 type hunkHeader struct {
@@ -123,6 +127,9 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 	if !parser.sawDiffSection {
 		return nil, fmt.Errorf("no recognized diff section found")
 	}
+	if !parser.file.complete {
+		return nil, fmt.Errorf("patch ended with an incomplete file section")
+	}
 
 	return parser.added, nil
 }
@@ -139,7 +146,12 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	switch {
 	case strings.HasPrefix(line, "diff --git "):
 		// A new file section starts here. The following --- and +++ headers
-		// supply the source and destination state.
+		// supply the source and destination state. A section that ends after
+		// its header (or only metadata that does not describe a complete
+		// change) is truncated, not an empty diff.
+		if p.sawDiffSection && !p.file.complete {
+			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
+		}
 		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
 		p.sawDiffSection = true
 	case strings.HasPrefix(line, "--- "):
@@ -158,6 +170,7 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		path := parseDiffPath(strings.TrimPrefix(line, "+++ "))
 		p.file.oldHeaderSeen = false
 		p.file.destinationSeen = true
+		p.file.complete = true
 		p.sawDiffSection = true
 		if path == "/dev/null" {
 			p.file.currentFile = ""
@@ -174,9 +187,11 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	case line == `\ No newline at end of file`:
 		return nil
 	case strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ"):
+		p.file.complete = true
 		p.sawDiffSection = true
 		return nil
 	case isGitMetadataLine(line):
+		p.file.noteMetadata(line)
 		return nil
 	case strings.HasPrefix(line, "+"),
 		strings.HasPrefix(line, "-"),
@@ -188,6 +203,35 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	}
 
 	return nil
+}
+
+// noteMetadata records whether the metadata seen so far forms a complete
+// file change on its own. Mode, rename, copy, and empty-file changes can be
+// complete without ---/+++ headers; an index line alone cannot.
+func (f *fileState) noteMetadata(line string) {
+	switch {
+	case strings.HasPrefix(line, "old mode "):
+		f.oldModeSeen = true
+	case strings.HasPrefix(line, "new mode "):
+		if f.oldModeSeen {
+			f.complete = true
+		}
+	case strings.HasPrefix(line, "new file mode "),
+		strings.HasPrefix(line, "deleted file mode "):
+		f.complete = true
+	case strings.HasPrefix(line, "rename from "):
+		f.renameFromSeen = true
+	case strings.HasPrefix(line, "rename to "):
+		if f.renameFromSeen {
+			f.complete = true
+		}
+	case strings.HasPrefix(line, "copy from "):
+		f.copyFromSeen = true
+	case strings.HasPrefix(line, "copy to "):
+		if f.copyFromSeen {
+			f.complete = true
+		}
+	}
 }
 
 // isGitMetadataLine reports whether line is standard git file-level metadata

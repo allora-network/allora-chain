@@ -126,6 +126,7 @@ build-maprange:
 
 build-maprange-linter:
 	@echo "--> Building maprange linter plugin"
+	@mkdir -p linter/maprange/bin
 	cd linter/maprange && go build -o bin/maprange.so -buildmode=plugin .
 
 maprange: build-maprange

@@ -58,7 +58,7 @@ line immediately after its comment group.
 
 ```
 keys := make([]string, 0, len(m))
-//maprange:ignore keys are sorted before use
+//maprange:ignore only membership is checked; order does not matter
 for k := range m {
     keys = append(keys, k)
 }

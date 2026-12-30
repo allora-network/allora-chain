@@ -77,7 +77,12 @@ jobs:
           zero="0000000000000000000000000000000000000000"
           if [[ -z "${MAPRANGE_BASE}" ]] ||
              [[ "${MAPRANGE_BASE}" == "${zero}" ]]; then
-            unset MAPRANGE_BASE MAPRANGE_BASE_MODE
+            # An initial push has no before commit. Diff the whole tree
+            # against the empty tree instead of letting the helper pick the
+            # just-pushed branch as its own base and audit nothing.
+            MAPRANGE_BASE="$(git hash-object -w -t tree /dev/null)"
+            MAPRANGE_BASE_MODE=direct
+            export MAPRANGE_BASE MAPRANGE_BASE_MODE
           fi
           make maprange
         timeout-minutes: 10
