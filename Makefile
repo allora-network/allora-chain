@@ -52,13 +52,13 @@ endif
 # Sanitized version for filenames: strip leading v, replace / with -
 BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 
-# Ledger is available only for native, cgo-enabled builds. OpenBSD is
-# excluded because its Ledger support is disabled.
+# Ledger is available only for cgo-enabled builds. OpenBSD hosts and targets
+# are excluded because Ledger support is disabled there.
 LEDGER_ENABLED ?= true
 LEDGER_EFFECTIVE := false
 ifeq ($(LEDGER_ENABLED),true)
 ifneq ($(CGO_ENABLED),0)
-ifneq ($(HOST_OS),OpenBSD)
+ifeq ($(filter OpenBSD openbsd,$(HOST_OS) $(GOOS)),)
 LEDGER_EFFECTIVE := true
 endif
 endif
@@ -73,7 +73,7 @@ LEDGER_TOOLCHAIN_ACTION := check-gcc
 else ifeq ($(LEDGER_ENABLED),true)
 ifeq ($(CGO_ENABLED),0)
 LEDGER_TOOLCHAIN_ACTION := warn-cgo
-else ifeq ($(HOST_OS),OpenBSD)
+else ifneq ($(filter OpenBSD openbsd,$(HOST_OS) $(GOOS)),)
 LEDGER_TOOLCHAIN_ACTION := warn-openbsd
 endif
 endif
