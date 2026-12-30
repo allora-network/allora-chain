@@ -1,6 +1,23 @@
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 COMMIT := $(shell git log -1 --format='%H')
 
+# Keep GOOS visible to the cgo default below without exporting a cross-build
+# target to host-side tools. Build targets export it target-specifically.
+GOOS ?= $(shell go env GOOS)
+HOST_GOOS := $(shell go env GOHOSTOS)
+HOST_GOARCH := $(shell go env GOHOSTARCH)
+
+# cgo is no longer needed for wasm, but a native macOS build still needs it for
+# the Keychain keyring backend and Ledger hardware-wallet support. Every other
+# host/target combination defaults to a static, cgo-free build. An explicit
+# CGO_ENABLED value always wins.
+ifeq ($(shell uname -s)/$(GOOS),Darwin/darwin)
+CGO_ENABLED ?= 1
+else
+CGO_ENABLED ?= 0
+endif
+export CGO_ENABLED
+
 # don't override user values
 ifeq (,$(VERSION))
   VERSION := $(shell git describe --exact-match 2>/dev/null)
@@ -16,7 +33,11 @@ BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 # process build tags
 LEDGER_ENABLED ?= true
 build_tags = netgo
+build_tags += pebbledb
 ifeq ($(LEDGER_ENABLED),true)
+	ifeq ($(CGO_ENABLED),0)
+$(warning LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable))
+	else
 	ifeq ($(OS),Windows_NT)
 	GCCEXE = $(shell where gcc.exe 2> NUL)
 	ifeq ($(GCCEXE),)
@@ -37,33 +58,34 @@ ifeq ($(LEDGER_ENABLED),true)
 		endif
 	endif
 	endif
+	endif
 endif
 
-build_tags += pebbledb
 build_tags += $(BUILD_TAGS)
 build_tags := $(strip $(build_tags))
 
 whitespace :=
 whitespace += $(whitespace)
 comma := ,
-build_tags_comma_sep := $(subst $(whitespace),$(comma),$(build_tags))
+build_tags_comma_sep = $(subst $(whitespace),$(comma),$(build_tags))
 
-# Update the ldflags with the app, client & server names
-ldflags = -X github.com/cosmos/cosmos-sdk/version.Name=allora \
+# Update the ldflags with the app, client & server names. These are
+# recursively expanded so target-specific build tags also reach the binary's
+# build metadata.
+ldflags = $(strip \
+	-X github.com/cosmos/cosmos-sdk/version.Name=allora \
 	-X github.com/cosmos/cosmos-sdk/version.AppName=allorad \
 	-X github.com/cosmos/cosmos-sdk/version.Version=$(VERSION) \
 	-X github.com/cosmos/cosmos-sdk/version.Commit=$(COMMIT) \
-	-X "github.com/cosmos/cosmos-sdk/version.BuildTags=$(build_tags_comma_sep)"
-
-ldflags += $(LDFLAGS)
-ldflags := $(strip $(ldflags))
+	-X "github.com/cosmos/cosmos-sdk/version.BuildTags=$(build_tags_comma_sep)" \
+	$(LDFLAGS))
 
 gcflags = all=-N -l
 
 ifeq ($(DEBUG),true)
-	BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)' -gcflags '$(gcflags)'
+	BUILD_FLAGS = -tags "$(build_tags)" -ldflags '$(ldflags)' -gcflags '$(gcflags)'
 else
-	BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)'
+	BUILD_FLAGS = -tags "$(build_tags)" -ldflags '$(ldflags)'
 endif
 BUILDDIR ?= $(CURDIR)/build
 
@@ -75,6 +97,7 @@ PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 
 all: install
 
+install: export GOOS := $(GOOS)
 install:
 	# @echo "--> ensure dependencies have not been modified"
 	# @go mod verify
@@ -85,14 +108,22 @@ install:
 init:
 	./scripts/init.sh
 
+build: export GOOS := $(GOOS)
 build:
 	mkdir -p $(BUILDDIR)/
 	GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/ github.com/allora-network/allora-chain/cmd/allorad
 
+build-local-edits: export GOOS := $(GOOS)
 build-local-edits:
 	mkdir -p $(BUILDDIR)/
 	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/ github.com/allora-network/allora-chain/cmd/allorad
 
+# Cross-builds are always cgo-free and non-Ledger, including when invoked from
+# a native macOS host. BUILD_FLAGS is recursively expanded, so these
+# target-specific build tags replace the host defaults above.
+build-all-platforms: CGO_ENABLED := 0
+build-all-platforms: LEDGER_ENABLED := false
+build-all-platforms: build_tags := $(strip netgo pebbledb $(BUILD_TAGS))
 build-all-platforms:
 	mkdir -p $(BUILDDIR)/
 	GOOS=linux GOARCH=amd64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_amd64 github.com/allora-network/allora-chain/cmd/allorad
@@ -104,22 +135,22 @@ build-all-platforms:
 
 lint:
 	@echo "--> Running linter"
-	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m
-	@go run ./linter/check-defer-close .
-	@go run ./linter/fuzz-transitions
-	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/check-defer-close .
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/fuzz-transitions
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
 
 build-maprange-linter:
 	@echo "--> Buiding maprange linter"
-	cd linter/maprange && go build -o bin/maprange.so -buildmode=plugin maprange.go
+	cd linter/maprange && GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1 go build -o bin/maprange.so -buildmode=plugin maprange.go
 
 maprange: build-maprange-linter
 	@echo "--> Running maprange linter"
-	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m --config linter/maprange/.golangci-maprange.yml
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m --config linter/maprange/.golangci-maprange.yml
 
 duplicate-routes:
 	@echo "--> Running duplicate route linter"
-	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
+	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
 
 # Outside the repo so a later image build and workspace uploads do not pick the logs up.
 # .dockerignore already excludes /test/localnet/; this keeps the logs out of the tree entirely.
@@ -139,4 +170,4 @@ integration-test:
 		go test -count=1 -timeout 30m -run '^TestExternalMultiTestSuite$$' ./test/integration/ -v || status=1; \
 	exit $$status
 
-.PHONY: all install build lint build-maprange-linter maprange duplicate-routes
+.PHONY: all install build build-local-edits build-all-platforms lint build-maprange-linter maprange duplicate-routes
