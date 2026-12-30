@@ -94,8 +94,8 @@ PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 all: install
 
 # Ledger toolchain validation runs at recipe time, after the build target's
-# target-specific CGO_ENABLED value is in scope. Windows uses a cmd.exe-safe
-# recipe and validates gcc.exe at parse time; POSIX validation stays here.
+# target-specific CGO_ENABLED value is in scope. Windows validates gcc.exe
+# at parse time; the recipe itself stays POSIX.
 check-ledger-toolchain:
 	@if [ "$(LEDGER_EFFECTIVE)" = "true" ]; then \
 		command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
@@ -141,7 +141,8 @@ build-all-platforms: $(addprefix build-platform/,$(PLATFORMS))
 # Each sub-make parses its own command line with cgo disabled and Ledger off,
 # so cross-builds skip host GCC checks without affecting other goals in the
 # invoking make. Platform targets are independent for parallel scheduling.
-build-platform/%:
+.PHONY: FORCE
+build-platform/%: FORCE
 	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false \
 		GOOS=$(word 1,$(subst /, ,$*)) \
 		GOARCH=$(word 2,$(subst /, ,$*)) \
@@ -185,4 +186,4 @@ integration-test:
 		go test -count=1 -timeout 30m -run '^TestExternalMultiTestSuite$$' ./test/integration/ -v || status=1; \
 	exit $$status
 
-.PHONY: all install build build-local-edits build-all-platforms $(addprefix build-platform/,$(PLATFORMS)) check-ledger-toolchain lint build-maprange-linter maprange duplicate-routes
+.PHONY: all install build build-local-edits build-all-platforms check-ledger-toolchain lint build-maprange-linter maprange duplicate-routes
