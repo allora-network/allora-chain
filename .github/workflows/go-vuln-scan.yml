@@ -1,0 +1,67 @@
+name: Go vulnerability scan (scheduled)
+
+# Companion to .github/workflows/go-hardened.yml (per-PR enforcement).
+# This workflow catches newly-disclosed vulnerabilities between PR runs by
+# running govulncheck weekly against the default branch's module graph.
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  govulncheck:
+    uses: allora-network/ci-workflows-private/.github/workflows/go-vuln-scan.yml@v1
+    with:
+      # Matches go.mod's toolchain directive and the pin used by
+      # go-hardened.yml / go-install-hardened.yml.
+      go_version: '1.26.11'
+      fail_on_findings: true
+    secrets:
+      slack_webhook_url: ${{ secrets.SLACK_SECURITY_WEBHOOK }}
+
+  # Alerts when the govulncheck job fails. That includes infrastructure and
+  # scanner errors, and also findings, because fail_on_findings fails the
+  # job; the second alert in that case is accepted. A run that fails at
+  # startup (for example an unresolvable reusable-workflow ref) creates no
+  # jobs, so this job does not cover it.
+  notify-on-workflow-failure:
+    needs: govulncheck
+    if: ${{ always() && needs.govulncheck.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Post workflow-failure alert to Slack
+        env:
+          # Materialise the secret into an env var so the conditional below
+          # can test for its presence — `secrets.*` is not available inside
+          # `if:` expressions, and a webhook that is not yet provisioned (or
+          # was rotated) should degrade to a warning instead of a noisy red
+          # job that masks the underlying govulncheck failure.
+          SLACK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SLACK_URL:-}" ]; then
+            echo "::warning::SLACK_SECURITY_WEBHOOK not configured; skipping workflow-failure notification."
+            exit 0
+          fi
+          payload=$(jq -n --arg r "$REPO" --arg u "$RUN_URL" \
+            '{text: ":rotating_light: Scheduled govulncheck workflow FAILED in \($r). See run for details (scanner error, infra failure, or findings with fail_on_findings=true): \($u)"}')
+          # --fail-with-body matches the in-reusable-workflow alert pattern
+          # so a disabled webhook / 4xx / 5xx surfaces as a red job rather
+          # than a silently-swallowed delivery failure.
+          curl --fail-with-body --show-error --silent -X POST \
+            -H 'Content-Type: application/json' \
+            -d "$payload" \
+            "$SLACK_URL" >/dev/null

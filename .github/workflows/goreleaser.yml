@@ -8,6 +8,17 @@ on:
 permissions:
   contents: write
 
+# Pins the module proxy and checksum database and keeps go.mod read-only for
+# every `go` invocation in this workflow, including the `go build` that
+# goreleaser runs. CGO_ENABLED matches the per-build value in
+# .goreleaser.yaml; keep it the same in format_and_test.yml,
+# golangci-lint.yml and go-hardened.yml.
+env:
+  GOPROXY: "https://proxy.golang.org,direct"
+  GOSUMDB: "sum.golang.org"
+  GOFLAGS: "-mod=readonly"
+  CGO_ENABLED: "0"
+
 jobs:
   goreleaser:
     runs-on: ubuntu-24.04
@@ -33,7 +44,10 @@ jobs:
         name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: 1.26.11
+          # Matches go.mod's toolchain directive and the pin used by
+          # go-hardened.yml / go-vuln-scan.yml so release artifacts are
+          # produced by the same Go version as the hardened CI path.
+          go-version: '1.26.11'
       -
         name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
