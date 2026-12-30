@@ -7,7 +7,6 @@ import (
 	errorsmod "cosmossdk.io/errors"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	"github.com/allora-network/allora-chain/app/params"
 	"github.com/allora-network/allora-chain/x/emissions/metrics"
 	"github.com/allora-network/allora-chain/x/emissions/types"
 )
@@ -149,22 +148,4 @@ func (ms msgServer) RemoveRegistration(ctx context.Context, msg *types.RemoveReg
 
 	// Return a successful response
 	return &types.RemoveRegistrationResponse{}, nil //nolint:exhaustruct_v5 // due to deprecated fields
-}
-
-// CheckBalanceForRegistration checks if the account has enough balance to register
-func (ms msgServer) CheckBalanceForRegistration(ctx context.Context, address string) (success bool, fee sdk.Coin, err error) {
-	defer metrics.RecordMetrics("CheckBalanceForRegistration", time.Now(), &err)
-
-	moduleParams, err := ms.pk.GetParams(ctx)
-	if err != nil {
-		return false, sdk.Coin{}, err
-	}
-	fee = sdk.NewCoin(params.DefaultBondDenom, moduleParams.RegistrationFee)
-	accAddress, err := sdk.AccAddressFromBech32(address)
-	if err != nil {
-		return false, fee, err
-	}
-	balance := ms.bk.GetBalance(ctx, accAddress, fee.Denom)
-	success = balance.IsGTE(fee)
-	return success, fee, err
 }
