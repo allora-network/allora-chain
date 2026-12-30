@@ -4,8 +4,27 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-MAKE=${MAKE:-make}
-make_args="--no-print-directory -C $ROOT"
+make_bin=${MAKE:-make}
+real_go=$(command -v go)
+host_goos=$("$real_go" env GOHOSTOS)
+host_goarch=$("$real_go" env GOHOSTARCH)
+host_go_env="go-env GOOS=$host_goos GOARCH=$host_goarch"
+
+# Pick a target that differs from the host in both components so the
+# assertions do not accidentally accept a host-tool invocation as foreign.
+cross_goos=linux
+if [ "$cross_goos" = "$host_goos" ]; then
+	cross_goos=windows
+fi
+cross_goarch=amd64
+if [ "$cross_goarch" = "$host_goarch" ]; then
+	cross_goarch=arm64
+fi
+foreign_go_env="go-env GOOS=$cross_goos GOARCH=$cross_goarch"
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
+
 failures=0
 make_output=
 make_status=0
@@ -18,6 +37,25 @@ fail() {
 capture_make() {
 	make_status=0
 	make_output=$("$@" 2>&1) || make_status=$?
+}
+
+run_make() {
+	"$make_bin" --no-print-directory -C "$ROOT" "$@"
+}
+
+run_make_with_path() {
+	path_override=$1
+	shift
+	PATH="$path_override" "$make_bin" --no-print-directory -C "$ROOT" "$@"
+}
+
+run_make_with_env() {
+	path_override=$1
+	goos_override=$2
+	goarch_override=$3
+	shift 3
+	PATH="$path_override" GOOS="$goos_override" GOARCH="$goarch_override" \
+		"$make_bin" --no-print-directory -C "$ROOT" "$@"
 }
 
 assert_make_succeeded() {
@@ -46,7 +84,7 @@ assert_not_contains() {
 
 # Windows_NT describes the host OS, not the shell that executes recipes.
 for posix_shell in /bin/sh /bin/bash 'C:\Program Files\Git\usr\bin\sh.exe'; do
-	capture_make $MAKE $make_args -n OS=Windows_NT SHELL="$posix_shell" \
+	capture_make run_make -n OS=Windows_NT SHELL="$posix_shell" \
 		HOST_OS=Linux CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
 	assert_make_succeeded "POSIX shell selection ($posix_shell)"
 	assert_contains "$make_output" "command -v gcc" \
@@ -55,7 +93,7 @@ for posix_shell in /bin/sh /bin/bash 'C:\Program Files\Git\usr\bin\sh.exe'; do
 		"Windows host with $posix_shell does not use cmd.exe validation"
 done
 
-capture_make $MAKE $make_args -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
+capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
 	HOST_OS=Windows CGO_ENABLED=1 LEDGER_ENABLED=true check-ledger-toolchain
 assert_make_succeeded "cmd.exe shell selection"
 assert_contains "$make_output" "where gcc.exe" \
@@ -63,7 +101,7 @@ assert_contains "$make_output" "where gcc.exe" \
 assert_not_contains "$make_output" "command -v gcc" \
 	"Windows host with cmd.exe does not use POSIX validation"
 
-capture_make $MAKE $make_args -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
+capture_make run_make -n OS=Windows_NT 'SHELL=C:\Windows\System32\cmd.exe' \
 	HOST_OS=Windows CGO_ENABLED=0 LEDGER_ENABLED=true check-ledger-toolchain
 assert_make_succeeded "cmd.exe warning generation"
 assert_contains "$make_output" "^(set CGO_ENABLED=1 to enable^)" \
@@ -71,28 +109,28 @@ assert_contains "$make_output" "^(set CGO_ENABLED=1 to enable^)" \
 
 # Host-side Go tools must not inherit a cross-build GOOS/GOARCH command-line
 # override. The generated recipes must also be valid when cmd.exe is SHELL.
-capture_make $MAKE $make_args -n GOOS=linux GOARCH=arm64 lint
+capture_make run_make -n GOOS="$cross_goos" GOARCH="$cross_goarch" lint
 assert_make_succeeded "lint command generation"
-assert_not_contains "$make_output" "GOOS=linux GOARCH=arm64 go" \
+assert_not_contains "$make_output" "GOOS=$cross_goos GOARCH=$cross_goarch go" \
 	"lint has no POSIX-only environment assignment prefix"
 assert_contains "$make_output" "lint-host" \
 	"lint delegates to the host-tool recipe"
 
-capture_make $MAKE $make_args -n GOOS=linux GOARCH=arm64 duplicate-routes
+capture_make run_make -n GOOS="$cross_goos" GOARCH="$cross_goarch" duplicate-routes
 assert_make_succeeded "duplicate-routes command generation"
-assert_not_contains "$make_output" "GOOS=linux GOARCH=arm64 go" \
+assert_not_contains "$make_output" "GOOS=$cross_goos GOARCH=$cross_goarch go" \
 	"duplicate-routes has no POSIX-only environment assignment prefix"
 assert_contains "$make_output" "duplicate-routes-host" \
 	"duplicate-routes delegates to the host-tool recipe"
 
-capture_make $MAKE $make_args -n GOOS=linux GOARCH=arm64 \
+capture_make run_make -n GOOS="$cross_goos" GOARCH="$cross_goarch" \
 	build-maprange-linter maprange duplicate-routes
 assert_make_succeeded "host-tool command generation"
-assert_not_contains "$make_output" "GOOS=linux GOARCH=arm64 go" \
+assert_not_contains "$make_output" "GOOS=$cross_goos GOARCH=$cross_goarch go" \
 	"maprange has no POSIX-only environment assignment prefix"
 
 # Every cross-build sub-make must disable cgo and Ledger.
-capture_make $MAKE $make_args -n build-all-platforms
+capture_make run_make -n BUILDDIR="$tmpdir/build-matrix" build-all-platforms
 assert_make_succeeded "cross-build matrix generation"
 assert_contains "$make_output" "CGO_ENABLED=0" \
 	"cross-build matrix disables cgo"
@@ -101,11 +139,6 @@ assert_contains "$make_output" "LEDGER_ENABLED=false" \
 assert_not_contains "$make_output" '-tags "netgo pebbledb ledger"' \
 	"cross-build matrix omits the Ledger build tag"
 
-real_go=$(command -v go)
-host_goos=$(go env GOHOSTOS)
-host_goarch=$(go env GOHOSTARCH)
-tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 mkdir -p "$tmpdir/bin"
 cat >"$tmpdir/bin/go" <<EOF
 #!/bin/sh
@@ -117,32 +150,38 @@ printf 'go-env GOOS=%s GOARCH=%s CGO_ENABLED=%s\n' "\${GOOS-}" "\${GOARCH-}" "\$
 EOF
 chmod +x "$tmpdir/bin/go"
 
-capture_make env PATH="$tmpdir/bin:$PATH" $MAKE $make_args -s \
-	GOOS=linux GOARCH=arm64 lint
+capture_make run_make_with_path "$tmpdir/bin:$PATH" -s \
+	GOOS="$cross_goos" GOARCH="$cross_goarch" lint
 assert_make_succeeded "lint host environment"
-assert_contains "$make_output" "go-env GOOS=$host_goos GOARCH=$host_goarch" \
+assert_contains "$make_output" "$host_go_env" \
 	"lint runs Go tools for the host"
-assert_not_contains "$make_output" "go-env GOOS=linux" \
+assert_not_contains "$make_output" "$foreign_go_env" \
 	"lint ignores a cross-build GOOS command-line override"
 
-capture_make env PATH="$tmpdir/bin:$PATH" $MAKE $make_args -s \
-	GOOS=linux GOARCH=arm64 duplicate-routes
+capture_make run_make_with_path "$tmpdir/bin:$PATH" -s \
+	GOOS="$cross_goos" GOARCH="$cross_goarch" duplicate-routes
 assert_make_succeeded "duplicate-routes host environment"
-assert_contains "$make_output" "go-env GOOS=$host_goos GOARCH=$host_goarch" \
+assert_contains "$make_output" "$host_go_env" \
 	"duplicate-routes runs Go tools for the host"
+assert_not_contains "$make_output" "$foreign_go_env" \
+	"duplicate-routes ignores the complete foreign GOOS/GOARCH pair"
 
-capture_make env PATH="$tmpdir/bin:$PATH" GOOS=linux GOARCH=arm64 \
-	$MAKE $make_args -s lint
+capture_make run_make_with_env "$tmpdir/bin:$PATH" "$cross_goos" "$cross_goarch" \
+	-s lint
 assert_make_succeeded "lint host environment from environment"
-assert_contains "$make_output" "go-env GOOS=$host_goos GOARCH=$host_goarch" \
+assert_contains "$make_output" "$host_go_env" \
 	"lint ignores a cross-build GOOS environment override"
+assert_not_contains "$make_output" "$foreign_go_env" \
+	"lint ignores the complete foreign GOOS/GOARCH pair"
 
 # Build targets still honor the requested target platform.
-capture_make env PATH="$tmpdir/bin:$PATH" $MAKE $make_args -s GOOS=windows \
-	GOARCH=amd64 CGO_ENABLED=0 LEDGER_ENABLED=false \
+capture_make run_make_with_path "$tmpdir/bin:$PATH" -s \
+	GOOS="$cross_goos" GOARCH="$cross_goarch" CGO_ENABLED=0 \
+	LEDGER_ENABLED=false BUILDDIR="$tmpdir/build" \
 	BUILD_OUTPUT="$tmpdir/allorad" build
 assert_make_succeeded "cross-build environment"
-assert_contains "$make_output" "go-env GOOS=windows GOARCH=amd64 CGO_ENABLED=0" \
+assert_contains "$make_output" \
+	"go-env GOOS=$cross_goos GOARCH=$cross_goarch CGO_ENABLED=0" \
 	"build preserves the requested cross-build target and cgo-free setting"
 
 if [ "$failures" -ne 0 ]; then
