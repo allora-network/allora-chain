@@ -4,13 +4,14 @@ COMMIT := $(shell git log -1 --format='%H')
 # Keep GOOS visible to the cgo default below without exporting a cross-build
 # target to host-side tools. Build targets export it target-specifically.
 GOOS ?= $(shell go env GOOS)
+HOST_OS ?= $(shell uname -s)
 HOST_GOOS := $(shell go env GOHOSTOS)
 HOST_GOARCH := $(shell go env GOHOSTARCH)
 
 # Native macOS builds use cgo for the Keychain keyring backend and Ledger
 # hardware-wallet support. Every other host/target combination defaults to a
 # static, cgo-free build. An explicit CGO_ENABLED value always wins.
-ifeq ($(shell uname -s)/$(GOOS),Darwin/darwin)
+ifeq ($(HOST_OS)/$(GOOS),Darwin/darwin)
 CGO_ENABLED ?= 1
 else
 CGO_ENABLED ?= 0
@@ -28,16 +29,36 @@ endif
 # Sanitized version for filenames: strip leading v, replace / with -
 BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 
-# process build tags
+# Ledger is available only for native, cgo-enabled builds. OpenBSD is
+# excluded because its Ledger support is disabled.
 LEDGER_ENABLED ?= true
-build_tags = netgo pebbledb
+LEDGER_EFFECTIVE := false
 ifeq ($(LEDGER_ENABLED),true)
 ifneq ($(CGO_ENABLED),0)
-	build_tags += ledger
+ifneq ($(HOST_OS),OpenBSD)
+LEDGER_EFFECTIVE := true
 endif
+endif
+endif
+
+# process build tags
+build_tags = netgo pebbledb
+ifeq ($(LEDGER_EFFECTIVE),true)
+	build_tags += ledger
 endif
 build_tags += $(BUILD_TAGS)
 build_tags := $(strip $(build_tags))
+
+# Windows validates the Ledger toolchain at parse time so the recipe below does
+# not need to feed cmd.exe POSIX shell syntax.
+ifeq ($(OS),Windows_NT)
+ifeq ($(LEDGER_EFFECTIVE),true)
+GCCEXE = $(shell where gcc.exe 2> NUL)
+ifeq ($(GCCEXE),)
+$(error gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false)
+endif
+endif
+endif
 
 whitespace :=
 whitespace += $(whitespace)
@@ -73,19 +94,23 @@ PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 all: install
 
 # Ledger toolchain validation runs at recipe time, after the build target's
-# target-specific CGO_ENABLED value is in scope.
+# target-specific CGO_ENABLED value is in scope. Windows uses a cmd.exe-safe
+# recipe and validates gcc.exe at parse time; POSIX validation stays here.
+ifeq ($(OS),Windows_NT)
 check-ledger-toolchain:
-	@if [ "$(LEDGER_ENABLED)" = "true" ] && [ "$(CGO_ENABLED)" = "0" ]; then \
-		echo "warning: LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable)" >&2; \
-	elif [ "$(LEDGER_ENABLED)" = "true" ] && [ "$(CGO_ENABLED)" != "0" ]; then \
-		if [ "$(OS)" = "Windows_NT" ]; then \
-			where gcc.exe >NUL 2>&1 || { echo "gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
-		elif [ "$$(uname -s)" = "OpenBSD" ]; then \
+	@if "$(LEDGER_ENABLED)"=="false" (exit /b 0) else if "$(LEDGER_EFFECTIVE)"=="true" (exit /b 0) else if "$(CGO_ENABLED)"=="0" (echo warning: LEDGER_ENABLED=true requires cgo; building without Ledger support ^(set CGO_ENABLED=1 to enable^)) else (echo warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
+else
+check-ledger-toolchain:
+	@if [ "$(LEDGER_EFFECTIVE)" = "true" ]; then \
+		command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
+	elif [ "$(LEDGER_ENABLED)" = "true" ]; then \
+		if [ "$(CGO_ENABLED)" = "0" ]; then \
+			echo "warning: LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable)" >&2; \
+		elif [ "$(HOST_OS)" = "OpenBSD" ]; then \
 			echo "warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988)" >&2; \
-		else \
-			command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
 		fi; \
 	fi
+endif
 
 install: export GOOS := $(GOOS)
 install: export CGO_ENABLED := $(CGO_ENABLED)
