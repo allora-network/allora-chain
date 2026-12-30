@@ -29,17 +29,22 @@ resolve_path() {
     fi
 }
 repo_root="$(resolve_path "$repo_root")"
-patch_path_abs="$(resolve_path "$patch_path")"
 
-patch_path_rel=""
-case "$patch_path_abs" in
-    "$repo_root"/*) patch_path_rel="${patch_path_abs#"$repo_root"/}" ;;
-    /*) ;;
-    *) patch_path_rel="$patch_path_abs" ;;
-esac
-if [[ -L "$patch_path" ]] || [[ "$patch_path" == *.go ]] || {
-    [[ -n "$patch_path_rel" ]] && git ls-files --error-unmatch -- "$patch_path_rel" >/dev/null 2>&1
-}; then
+path_is_unsafe() {
+    local path="$1" abs rel
+    abs="$(resolve_path "$path")"
+    rel=""
+    case "$abs" in
+        "$repo_root"/*) rel="${abs#"$repo_root"/}" ;;
+        /*) ;;
+        *) rel="$abs" ;;
+    esac
+    [[ -L "$path" ]] && return 0
+    [[ "$path" == *.go ]] && return 0
+    [[ -n "$rel" ]] && git ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
+}
+
+if path_is_unsafe "$patch_path"; then
     echo "maprange: patch path must not name a symlinked, Go source, or tracked file." >&2
     exit 2
 fi
@@ -120,6 +125,10 @@ fi
 
 mkdir -p "$(dirname "$patch_path")"
 untracked_list="${patch_path}.untracked"
+if path_is_unsafe "$untracked_list"; then
+    echo "maprange: untracked list path must not name a symlinked, Go source, or tracked file." >&2
+    exit 2
+fi
 trap 'rm -f "$untracked_list"' EXIT
 
 if ! git diff --no-ext-diff --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$patch_path"; then

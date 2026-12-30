@@ -568,15 +568,17 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, "dir"), 0o700))
 	writeFile("dir/tracked.txt", "nested\n")
 	require.NoError(t, os.Symlink(filepath.Join(repo, "tracked.txt"), filepath.Join(repo, "link.patch")))
+	require.NoError(t, os.Symlink(filepath.Join(repo, "tracked.txt"), filepath.Join(repo, "out.patch.untracked")))
 	runGit("add", "file.go", "tracked.txt", "dir/tracked.txt")
 	runGit("commit", "-q", "-m", "initial")
 
 	for name, path := range map[string]string{
-		"go source":      "file.go",
-		"tracked file":   "tracked.txt",
-		"untracked go":   "out.go",
-		"tracked nested": "dir/tracked.txt",
-		"symlinked":      "link.patch",
+		"go source":       "file.go",
+		"tracked file":    "tracked.txt",
+		"untracked go":    "out.go",
+		"tracked nested":  "dir/tracked.txt",
+		"symlinked":       "link.patch",
+		"sidecar symlink": "out.patch",
 	} {
 		t.Run(name, func(t *testing.T) {
 			cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), filepath.Join(repo, path)) //nolint:gosec // G204: the helper path is fixed.
