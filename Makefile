@@ -121,8 +121,8 @@ lint:
 
 build-maprange:
 	@echo "--> Building standalone maprange analyzer"
-	@mkdir -p $(dir $(MAPRANGE_BIN))
-	cd linter/maprange && go build -o $(MAPRANGE_BIN) .
+	@mkdir -p "$(dir $(MAPRANGE_BIN))"
+	cd linter/maprange && go build -o "$(MAPRANGE_BIN)" .
 
 build-maprange-linter:
 	@echo "--> Building maprange linter plugin"
@@ -132,7 +132,7 @@ build-maprange-linter:
 maprange: build-maprange
 	@echo "--> Running maprange linter"
 	@linter/maprange/maprange-patch.sh "$(MAPRANGE_PATCH)"
-	@$(MAPRANGE_BIN) -patch "$(MAPRANGE_PATCH)" ./...
+	@"$(MAPRANGE_BIN)" -patch "$(MAPRANGE_PATCH)" ./...
 
 duplicate-routes:
 	@echo "--> Running duplicate route linter"

@@ -241,7 +241,7 @@ func TestParseAddedLinesRejectsGarbage(t *testing.T) {
 func TestParseAddedLinesRejectsMetadataWithoutDiffSection(t *testing.T) {
 	_, err := parsePatch(t, "index 1111111..2222222 100644\n")
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "no recognized diff section")
+	require.Contains(t, err.Error(), "outside a diff section")
 }
 
 func TestParseAddedLinesAcceptsEmptyPatch(t *testing.T) {
@@ -354,6 +354,83 @@ func TestParseAddedLinesRejectsTruncatedHunks(t *testing.T) {
 	}
 }
 
+func TestParseAddedLinesRejectsUnfinishedMetadataPairs(t *testing.T) {
+	tests := map[string]string{
+		"old mode then unmatched rename from": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"rename from foo.go\n",
+		"completed pair then unmatched rename from": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"new mode 100755\n" +
+			"rename from foo.go\n",
+		"unfinished pair before textual header": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"--- a/foo.go\n" +
+			"+++ b/foo.go\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package foo\n",
+	}
+
+	for name, patch := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := parsePatch(t, patch)
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestParseAddedLinesRejectsMetadataOutsideMetadataPhase(t *testing.T) {
+	tests := map[string]string{
+		"after old header": "diff --git a/foo.go b/foo.go\n" +
+			"--- a/foo.go\n" +
+			"old mode 100644\n" +
+			"+++ b/foo.go\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package foo\n",
+		"after destination": "diff --git a/foo.go b/foo.go\n" +
+			"--- a/foo.go\n" +
+			"+++ b/foo.go\n" +
+			"index 1111111..2222222 100644\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package foo\n",
+		"after hunk": "diff --git a/foo.go b/foo.go\n" +
+			"--- a/foo.go\n" +
+			"+++ b/foo.go\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package foo\n" +
+			"index 1111111..2222222 100644\n",
+		"before diff section": "index 1111111..2222222 100644\n",
+	}
+
+	for name, patch := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := parsePatch(t, patch)
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestParseAddedLinesRejectsOutOfOrderMetadataPairs(t *testing.T) {
+	tests := map[string]string{
+		"new mode before old mode": "diff --git a/foo.go b/foo.go\n" +
+			"new mode 100755\n",
+		"rename to before rename from": "diff --git a/foo.go b/foo.go\n" +
+			"rename to foo.go\n",
+		"copy to before copy from": "diff --git a/foo.go b/foo.go\n" +
+			"copy to foo.go\n",
+		"old mode then rename to": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"rename to foo.go\n",
+	}
+
+	for name, patch := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := parsePatch(t, patch)
+			require.Error(t, err)
+		})
+	}
+}
+
 func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
 	tests := map[string]string{
 		"diff header only": "diff --git a/foo.go b/foo.go\n",
@@ -365,9 +442,6 @@ func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
 			"rename from foo.go\n",
 		"copy from only": "diff --git a/foo.go b/foo.go\n" +
 			"copy from foo.go\n",
-		"mismatched metadata pair": "diff --git a/foo.go b/foo.go\n" +
-			"old mode 100644\n" +
-			"rename to foo.go\n",
 		"old header only without diff": "--- a/foo.go\n",
 		"old header only": "diff --git a/foo.go b/foo.go\n" +
 			"--- a/foo.go\n",
@@ -428,6 +502,18 @@ func TestParseAddedLinesAcceptsMetadataOnlyFileSections(t *testing.T) {
 			"rename from foo.go\n" +
 			"new mode 100755\n" +
 			"rename to bar.go\n",
+		"mode and rename": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"new mode 100755\n" +
+			"similarity index 90%\n" +
+			"rename from foo.go\n" +
+			"rename to bar.go\n",
+		"mode and copy": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"new mode 100755\n" +
+			"similarity index 90%\n" +
+			"copy from foo.go\n" +
+			"copy to bar.go\n",
 	}
 
 	for name, patch := range tests {
@@ -633,6 +719,44 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 	require.Equal(t, "leave me\n", string(contents))
 }
 
+func TestMapRangePatchHelperRejectsDirectoryPatchPath(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+	writeFile("file.go", "package sample\n")
+	runGit("add", "file.go")
+	runGit("commit", "-q", "-m", "initial")
+	writeFile("file.go", "package sample\n\nconst changed = true\n")
+
+	patchRoot := t.TempDir()
+	patchPath := filepath.Join(patchRoot, "out")
+	require.NoError(t, os.Mkdir(patchPath, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(patchPath, "keep.txt"), []byte("keep me\n"), 0o600))
+
+	cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+	cmd.Dir = repo
+	cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+	output, err := cmd.CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(output), "must not name a directory")
+
+	entries, err := os.ReadDir(patchRoot)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "out", entries[0].Name())
+
+	entries, err = os.ReadDir(patchPath)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "keep.txt", entries[0].Name())
+
+	contents, err := os.ReadFile(filepath.Join(patchPath, "keep.txt"))
+	require.NoError(t, err)
+	require.Equal(t, "keep me\n", string(contents))
+}
+
 func TestMapRangePatchHelperRejectsGoSymlinks(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not available")
@@ -690,6 +814,34 @@ func TestMapRangePatchHelperRejectsGoSymlinks(t *testing.T) {
 		require.Contains(t, string(output), "tracked Go symlink")
 		require.Contains(t, string(output), "tracked.go")
 	})
+}
+
+func TestMapRangePatchHelperTreatsRenamedTestAsAdded(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+	writeFile("old_test.go", "package sample\n\nfunc f() {\n\tm := map[string]int{}\n\tfor k := range m {\n\t\t_ = k\n\t}\n}\n")
+	runGit("add", "old_test.go")
+	runGit("commit", "-q", "-m", "initial")
+	runGit("mv", "old_test.go", "prod.go")
+
+	patchPath := filepath.Join(t.TempDir(), "maprange.patch")
+	cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+	cmd.Dir = repo
+	cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	patch, err := os.ReadFile(patchPath)
+	require.NoError(t, err)
+	require.Contains(t, string(patch), "+++ b/prod.go")
+
+	added, err := parsePatch(t, string(patch))
+	require.NoError(t, err)
+	require.True(t, isAddedLine(testPathNormalizer(t), added, "prod.go", 5))
+	require.False(t, isAddedLine(testPathNormalizer(t), added, "old_test.go", 5))
 }
 
 func TestMapRangePatchHelperPreservesDestinationOnFailure(t *testing.T) {

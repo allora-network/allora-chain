@@ -126,6 +126,13 @@ fi
 patch_dir="$(dirname "$patch_path")"
 mkdir -p "$patch_dir"
 
+# mv treats a directory destination as a request to move the temporary patch
+# inside it, leaving the requested path uncreated while reporting success.
+if [[ -d "$patch_path" ]]; then
+    echo "maprange: patch path must not name a directory." >&2
+    exit 2
+fi
+
 # Write both temporary files in the destination directory so the final mv is
 # atomic. A failure leaves any pre-existing patch untouched.
 tmp_patch=""
@@ -156,7 +163,7 @@ while IFS= read -r -d '' entry; do
     fi
 done < "$untracked_list"
 
-if ! git diff --no-ext-diff --no-textconv --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$tmp_patch"; then
+if ! git diff --no-ext-diff --no-textconv --no-color --text --no-renames --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$tmp_patch"; then
     echo "maprange: failed to diff tracked files against '${diff_base}'." >&2
     exit 1
 fi

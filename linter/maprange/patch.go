@@ -182,6 +182,10 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		if p.file.phase == sectionOldHeaderSeen || p.file.phase == sectionDestinationSeen {
 			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
 		}
+		if (p.file.phase == sectionMetadataPending || p.file.phase == sectionMetadataOnly) &&
+			p.file.pending != pendingNone {
+			return fmt.Errorf("line %d: textual header follows an unfinished metadata pair", lineNumber)
+		}
 		// The old-file header starts a new file section. The matching +++
 		// header must supply the destination before any hunk.
 		p.file = fileState{phase: sectionOldHeaderSeen} //nolint:exhaustruct // Zero value resets per-file state.
@@ -209,12 +213,20 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	case line == `\ No newline at end of file`:
 		return nil
 	case strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ"):
-		if p.file.phase == sectionNone || p.file.phase == sectionMetadataPending {
+		switch p.file.phase {
+		case sectionNone, sectionMetadataPending, sectionMetadataOnly:
+			if p.file.pending != pendingNone {
+				return fmt.Errorf("line %d: binary marker follows an unfinished metadata pair", lineNumber)
+			}
 			p.file.phase = sectionMetadataOnly
+			return nil
+		default:
+			return fmt.Errorf("line %d: binary marker is not allowed after textual headers", lineNumber)
 		}
-		return nil
 	case metadata != metadataNone:
-		p.file.applyMetadata(metadata)
+		if err := p.file.applyMetadata(metadata); err != nil {
+			return fmt.Errorf("line %d: %w", lineNumber, err)
+		}
 		return nil
 	case strings.HasPrefix(line, "+"),
 		strings.HasPrefix(line, "-"),
@@ -236,8 +248,13 @@ func (f fileState) hasDestination() bool {
 
 // sectionComplete reports whether the current file section has everything a
 // valid diff needs: a consumed hunk for a textual section, or a complete
-// metadata-only change (mode, rename, copy, empty file, or binary).
+// metadata-only change (mode, rename, copy, empty file, or binary). A pending
+// metadata pair makes the section incomplete even if another pair completed.
 func (f fileState) sectionComplete() bool {
+	if f.pending != pendingNone {
+		return false
+	}
+
 	switch f.phase {
 	case sectionMetadataOnly, sectionHunkComplete:
 		return true
@@ -277,39 +294,79 @@ func classifyMetadata(line string) metadataKind {
 	}
 }
 
-// applyMetadata records metadata and promotes a metadata-only section to
-// complete when a mode/rename/copy pair is closed. New-file and deleted-file
-// mode lines are complete on their own.
-func (f *fileState) applyMetadata(kind metadataKind) {
-	if f.phase != sectionMetadataPending && f.phase != sectionMetadataOnly {
-		return
+// applyMetadata validates one metadata line and updates the pending-pair
+// state. Metadata is only meaningful in a metadata-only section; once textual
+// headers start, any metadata line is a malformed patch.
+func (f *fileState) applyMetadata(kind metadataKind) error {
+	switch f.phase {
+	case sectionNone:
+		return fmt.Errorf("metadata line appears outside a diff section")
+	case sectionMetadataPending, sectionMetadataOnly:
+		// Metadata is allowed here.
+	default:
+		return fmt.Errorf("metadata line is not allowed after textual headers")
 	}
 
 	switch kind {
+	case metadataIndex, metadataSimilarityIndex, metadataDissimilarityIndex:
+		return nil
 	case metadataOldMode:
-		f.pending |= pendingOldMode
-	case metadataNewMode:
 		if f.pending&pendingOldMode != 0 {
-			f.pending &^= pendingOldMode
-			f.phase = sectionMetadataOnly
+			return fmt.Errorf("duplicate old mode metadata")
 		}
+		f.pending |= pendingOldMode
+		f.phase = sectionMetadataPending
+	case metadataNewMode:
+		if f.pending&pendingOldMode == 0 {
+			return fmt.Errorf("new mode metadata appears without old mode")
+		}
+		f.pending &^= pendingOldMode
+		f.updateMetadataPhase()
 	case metadataNewFileMode, metadataDeletedFileMode:
+		if f.pending != pendingNone || f.phase == sectionMetadataOnly {
+			return fmt.Errorf("file mode metadata appears out of order")
+		}
 		f.phase = sectionMetadataOnly
 	case metadataRenameFrom:
-		f.pending |= pendingRenameFrom
-	case metadataRenameTo:
 		if f.pending&pendingRenameFrom != 0 {
-			f.pending &^= pendingRenameFrom
-			f.phase = sectionMetadataOnly
+			return fmt.Errorf("duplicate rename-from metadata")
 		}
+		f.pending |= pendingRenameFrom
+		f.phase = sectionMetadataPending
+	case metadataRenameTo:
+		if f.pending&pendingRenameFrom == 0 {
+			return fmt.Errorf("rename-to metadata appears without rename-from")
+		}
+		f.pending &^= pendingRenameFrom
+		f.updateMetadataPhase()
 	case metadataCopyFrom:
-		f.pending |= pendingCopyFrom
-	case metadataCopyTo:
 		if f.pending&pendingCopyFrom != 0 {
-			f.pending &^= pendingCopyFrom
-			f.phase = sectionMetadataOnly
+			return fmt.Errorf("duplicate copy-from metadata")
 		}
+		f.pending |= pendingCopyFrom
+		f.phase = sectionMetadataPending
+	case metadataCopyTo:
+		if f.pending&pendingCopyFrom == 0 {
+			return fmt.Errorf("copy-to metadata appears without copy-from")
+		}
+		f.pending &^= pendingCopyFrom
+		f.updateMetadataPhase()
+	default:
+		return fmt.Errorf("unrecognized metadata")
 	}
+
+	return nil
+}
+
+// updateMetadataPhase promotes a metadata-only section to complete only when
+// every started mode/rename/copy pair has been closed.
+func (f *fileState) updateMetadataPhase() {
+	if f.pending == pendingNone {
+		f.phase = sectionMetadataOnly
+		return
+	}
+
+	f.phase = sectionMetadataPending
 }
 
 // parseDiffPath strips the tab-delimited timestamp metadata git can append to
