@@ -37,10 +37,10 @@ case "$patch_path_abs" in
     /*) ;;
     *) patch_path_rel="$patch_path_abs" ;;
 esac
-if [[ "$patch_path" == *.go ]] || {
+if [[ -L "$patch_path" ]] || [[ "$patch_path" == *.go ]] || {
     [[ -n "$patch_path_rel" ]] && git ls-files --error-unmatch -- "$patch_path_rel" >/dev/null 2>&1
 }; then
-    echo "maprange: patch path must not name a Go source or tracked file." >&2
+    echo "maprange: patch path must not name a symlinked, Go source, or tracked file." >&2
     exit 2
 fi
 
