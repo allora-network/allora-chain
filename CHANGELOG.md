@@ -140,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* Enable IAVL async pruning by bumping `cosmossdk.io/store` to v1.1.2. Version deletes move off the ABCI Commit path onto a background goroutine. `allorad prune` reloads the stores in synchronous mode so the command still waits for those deletes to finish. `cosmossdk.io/log` and `cosmossdk.io/math` stay on the versions already used by the chain.
 * The module, CI, release builds, and chain images pin Go 1.26.11. The language line remains 1.26.0 and the toolchain floor is 1.26.11.
 * [#1046](https://github.com/allora-network/allora-chain/pull/1046) The module, CI, release builds, and chain images pin Go 1.26.10. The language line is 1.26.0 and the toolchain floor is 1.26.10. `golangci-lint` moves to v2.15.0, which can load that toolchain.
 * [#1045](https://github.com/allora-network/allora-chain/pull/1045) Investors, preseed, and team stay fully locked for 18 emissions months. Month 18 unlocks half of each bucket, then one thirty-sixth of the bucket unlocks each month, and the buckets are fully unlocked at month 36.
