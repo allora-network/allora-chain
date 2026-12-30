@@ -96,6 +96,30 @@ func run(pass *analysis.Pass) (interface{}, error) {
 // line; a standalone directive applies to the line after its comment group.
 func ignoredMapRangeLines(file *ast.File, pass *analysis.Pass) (map[int]struct{}, error) {
 	ignored := make(map[int]struct{})
+
+	hasDirective := false
+	for _, commentGroup := range file.Comments {
+		for _, comment := range commentGroup.List {
+			if isIgnoreDirective(comment.Text) {
+				hasDirective = true
+				break
+			}
+		}
+		if hasDirective {
+			break
+		}
+	}
+	if !hasDirective {
+		return ignored, nil
+	}
+
+	filename := pass.Fset.PositionFor(file.Pos(), false).Filename
+	contents, err := pass.ReadFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("read %q: %w", filename, err)
+	}
+	lines := strings.Split(string(contents), "\n")
+
 	for _, commentGroup := range file.Comments {
 		groupEndLine := pass.Fset.PositionFor(commentGroup.End(), false).Line
 		for _, comment := range commentGroup.List {
@@ -103,7 +127,8 @@ func ignoredMapRangeLines(file *ast.File, pass *analysis.Pass) (map[int]struct{}
 				continue
 			}
 
-			standalone, err := isStandaloneComment(pass, comment)
+			pos := pass.Fset.PositionFor(comment.Pos(), false)
+			standalone, err := isStandaloneCommentLine(lines, pos.Line, pos.Column, pos.Filename)
 			if err != nil {
 				return nil, err
 			}
@@ -113,34 +138,27 @@ func ignoredMapRangeLines(file *ast.File, pass *analysis.Pass) (map[int]struct{}
 				continue
 			}
 
-			line := pass.Fset.PositionFor(comment.Pos(), false).Line
-			ignored[line] = struct{}{}
+			ignored[pos.Line] = struct{}{}
 		}
 	}
+
 	return ignored, nil
 }
 
-// isStandaloneComment reports whether only whitespace precedes the comment on
-// its source line. A comment trailing another statement must not suppress a
+// isStandaloneCommentLine reports whether only whitespace precedes the comment
+// on its source line. A comment trailing another statement must not suppress a
 // different range on the next line.
-func isStandaloneComment(pass *analysis.Pass, comment *ast.Comment) (bool, error) {
-	pos := pass.Fset.PositionFor(comment.Pos(), false)
-	contents, err := pass.ReadFile(pos.Filename)
-	if err != nil {
-		return false, fmt.Errorf("read %q: %w", pos.Filename, err)
+func isStandaloneCommentLine(lines []string, line, column int, filename string) (bool, error) {
+	if line < 1 || line > len(lines) {
+		return false, fmt.Errorf("comment line %d is outside %q", line, filename)
 	}
 
-	lines := strings.Split(string(contents), "\n")
-	if pos.Line < 1 || pos.Line > len(lines) {
-		return false, fmt.Errorf("comment line %d is outside %q", pos.Line, pos.Filename)
+	text := lines[line-1]
+	if column < 1 || column-1 > len(text) {
+		return false, fmt.Errorf("comment column %d is outside line %d of %q", column, line, filename)
 	}
 
-	line := lines[pos.Line-1]
-	if pos.Column < 1 || pos.Column-1 > len(line) {
-		return false, fmt.Errorf("comment column %d is outside line %d of %q", pos.Column, pos.Line, pos.Filename)
-	}
-
-	return strings.TrimSpace(line[:pos.Column-1]) == "", nil
+	return strings.TrimSpace(text[:column-1]) == "", nil
 }
 
 func isIgnoreDirective(comment string) bool {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -144,6 +145,100 @@ func TestLoadAddedLinesPropagatesParseError(t *testing.T) {
 	require.Contains(t, err.Error(), "hunk header")
 }
 
+func TestLoadAddedLinesCachesResultsAndErrors(t *testing.T) {
+	dir := t.TempDir()
+	patchPath := filepath.Join(dir, "patch")
+	firstPatch := "diff --git a/foo.go b/foo.go\n" +
+		"--- a/foo.go\n" +
+		"+++ b/foo.go\n" +
+		"@@ -0,0 +1,1 @@\n" +
+		"+package foo\n"
+	secondPatch := "diff --git a/foo.go b/foo.go\n" +
+		"--- a/foo.go\n" +
+		"+++ b/foo.go\n" +
+		"@@ -0,0 +9,1 @@\n" +
+		"+package foo\n"
+
+	require.NoError(t, os.WriteFile(patchPath, []byte(firstPatch), 0o600))
+	first, err := loadAddedLines(patchPath)
+	require.NoError(t, err)
+	require.Equal(t, []lineRange{{start: 1, end: 1}}, first[pathKey("foo.go")])
+
+	// Rewriting the same path must not change the cached result.
+	require.NoError(t, os.WriteFile(patchPath, []byte(secondPatch), 0o600))
+	second, err := loadAddedLines(patchPath)
+	require.NoError(t, err)
+	require.Equal(t, first, second)
+
+	badPatchPath := filepath.Join(dir, "bad.patch")
+	require.NoError(t, os.WriteFile(badPatchPath, []byte("@@ not a hunk header\n"), 0o600))
+	_, firstErr := loadAddedLines(badPatchPath)
+	require.Error(t, firstErr)
+
+	// Errors are cached too: fixing the file does not change the result.
+	require.NoError(t, os.WriteFile(badPatchPath, []byte(firstPatch), 0o600))
+	_, secondErr := loadAddedLines(badPatchPath)
+	require.Error(t, secondErr)
+	require.Equal(t, firstErr.Error(), secondErr.Error())
+}
+
+func TestParseAddedLinesRequiresDestinationHeader(t *testing.T) {
+	patch := `diff --git a/foo.go b/foo.go
+--- a/foo.go
+@@ -1 +1 @@
+-old
++new
+`
+
+	_, err := parseAddedLines(patch)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "destination")
+}
+
+func TestParseAddedLinesDeletedDestination(t *testing.T) {
+	patch := `diff --git a/foo.go b/foo.go
+deleted file mode 100644
+--- a/foo.go
++++ /dev/null
+@@ -1,2 +0,0 @@
+-package foo
+-
+`
+
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
+	require.Empty(t, added)
+}
+
+func TestParseAddedLinesDeletedDestinationRejectsNewCount(t *testing.T) {
+	patch := `diff --git a/foo.go b/foo.go
+deleted file mode 100644
+--- a/foo.go
++++ /dev/null
+@@ -1 +1 @@
+-old
++new
+`
+
+	_, err := parseAddedLines(patch)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "deleted destination")
+}
+
+func TestParseAddedLinesDeletedDestinationRejectsAddedLine(t *testing.T) {
+	patch := `diff --git a/foo.go b/foo.go
+deleted file mode 100644
+--- a/foo.go
++++ /dev/null
+@@ -1,0 +0,0 @@
++new
+`
+
+	_, err := parseAddedLines(patch)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "deleted destination")
+}
+
 func TestIsAddedLine(t *testing.T) {
 	added := map[string][]lineRange{
 		pathKey("x/emissions/keeper/keeper.go"): {{start: 11, end: 12}, {start: 32, end: 32}},
@@ -154,6 +249,73 @@ func TestIsAddedLine(t *testing.T) {
 	require.True(t, isAddedLine(added, "x/emissions/keeper/keeper.go", 32))
 	require.False(t, isAddedLine(added, "x/emissions/keeper/keeper.go", 13))
 	require.False(t, isAddedLine(added, "x/emissions/keeper/other.go", 11))
+}
+
+func TestMapRangePatchHelperDisablesColor(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	repo := t.TempDir()
+	home := t.TempDir()
+	gitEnv := append(os.Environ(),
+		"HOME="+home,
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_PAGER=cat",
+		"PAGER=cat",
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=color.ui",
+		"GIT_CONFIG_VALUE_0=always",
+	)
+
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = gitEnv
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(output))
+		return string(output)
+	}
+
+	writeFile := func(name, contents string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(repo, name), []byte(contents), 0o600))
+	}
+
+	runGit("init", "-q")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "user.name", "Test")
+	runGit("config", "commit.gpgsign", "false")
+	writeFile("file.go", "package sample\n\nfunc f() {\n\toldCall()\n}\n")
+	runGit("add", "file.go")
+	runGit("commit", "-q", "-m", "initial")
+	writeFile("file.go", "package sample\n\nfunc f() {\n\tnewCall()\n}\n")
+	writeFile("untracked file.go", "package sample\n\nfunc g() {}\n")
+
+	// Prove the forced-color setup actually makes git emit ANSI escapes.
+	require.Contains(t, runGit("diff", "--unified=0", "HEAD"), "\x1b[")
+
+	patchPath := filepath.Join(t.TempDir(), "out", "maprange.patch")
+	cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+	cmd.Dir = repo
+	cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	patch, err := os.ReadFile(patchPath)
+	require.NoError(t, err)
+	require.NotContains(t, string(patch), "\x1b[")
+	require.Contains(t, string(patch), "+++ b/file.go")
+	require.Contains(t, string(patch), "untracked file.go")
+}
+
+func linterDir(t *testing.T) string {
+	t.Helper()
+
+	_, testFilename, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	return filepath.Dir(testFilename)
 }
 
 func TestIsIgnoreDirective(t *testing.T) {

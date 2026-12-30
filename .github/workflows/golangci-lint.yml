@@ -52,6 +52,7 @@ jobs:
       - name: maprange
         env:
           MAPRANGE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          MAPRANGE_BASE_MODE: ${{ github.event_name == 'pull_request' && 'merge-base' || 'direct' }}
         run: |
           if [ -z "${MAPRANGE_BASE}" ] || [ "${MAPRANGE_BASE}" = "0000000000000000000000000000000000000000" ]; then
             echo "maprange: no base commit is available for this event (initial push?); set MAPRANGE_BASE explicitly so coverage is not skipped." >&2

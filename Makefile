@@ -62,6 +62,7 @@ BUILDDIR ?= $(CURDIR)/build
 # helper validates the base and fails rather than silently shrinking coverage.
 MAPRANGE_PATCH := $(BUILDDIR)/maprange.patch
 export MAPRANGE_BASE
+export MAPRANGE_BASE_MODE
 
 # golangci-lint v1.60.3 vendors x/tools v0.24.0, which no longer compiles with
 # Go 1.24+. Keep the lint toolchain on the version go.mod declares.

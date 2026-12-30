@@ -67,9 +67,14 @@ func testIndentedStandaloneDirective() {
 
 func testMultilineStandaloneDirectiveGroup() {
 	m := map[string]int{"a": 1, "b": 2}
+	keys := make([]string, 0, len(m))
 	//maprange:ignore only keys are collected here;
 	// they are sorted below before use.
 	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
 		_ = k
 	}
 }

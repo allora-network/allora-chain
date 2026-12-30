@@ -15,8 +15,22 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$repo_root"
 
+base_mode="${MAPRANGE_BASE_MODE:-merge-base}"
+case "$base_mode" in
+    merge-base|direct)
+        ;;
+    *)
+        echo "maprange: invalid MAPRANGE_BASE_MODE '${base_mode}' (expected 'merge-base' or 'direct')." >&2
+        exit 2
+        ;;
+esac
+
 base="${MAPRANGE_BASE:-}"
 if [[ -z "$base" ]]; then
+    if [[ "$base_mode" == "direct" ]]; then
+        echo "maprange: MAPRANGE_BASE_MODE=direct requires MAPRANGE_BASE to be set." >&2
+        exit 2
+    fi
     if git rev-parse --verify --quiet "origin/main^{commit}" >/dev/null 2>&1; then
         base="origin/main"
     else
@@ -30,21 +44,28 @@ if ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1; then
     exit 2
 fi
 
-if ! merge_base="$(git merge-base "$base" HEAD 2>/dev/null)"; then
-    echo "maprange: cannot compute a merge base between MAPRANGE_BASE '${base}' and HEAD." >&2
-    exit 2
-fi
-if [[ -z "$merge_base" ]]; then
-    echo "maprange: empty merge base between MAPRANGE_BASE '${base}' and HEAD." >&2
-    exit 2
+if [[ "$base_mode" == "direct" ]]; then
+    # Push events use the before SHA directly. A force-pushed before SHA can
+    # be non-ancestral, and a merge base would widen the patch to older code.
+    diff_base="$base"
+else
+    if ! merge_base="$(git merge-base "$base" HEAD 2>/dev/null)"; then
+        echo "maprange: cannot compute a merge base between MAPRANGE_BASE '${base}' and HEAD." >&2
+        exit 2
+    fi
+    if [[ -z "$merge_base" ]]; then
+        echo "maprange: empty merge base between MAPRANGE_BASE '${base}' and HEAD." >&2
+        exit 2
+    fi
+    diff_base="$merge_base"
 fi
 
 mkdir -p "$(dirname "$patch_path")"
 untracked_list="${patch_path}.untracked"
 trap 'rm -f "$untracked_list"' EXIT
 
-if ! git diff --no-ext-diff --unified=0 --src-prefix=a/ --dst-prefix=b/ "$merge_base" -- '*.go' > "$patch_path"; then
-    echo "maprange: failed to diff tracked files against '${merge_base}'." >&2
+if ! git diff --no-ext-diff --no-color --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$patch_path"; then
+    echo "maprange: failed to diff tracked files against '${diff_base}'." >&2
     exit 1
 fi
 
@@ -55,7 +76,7 @@ fi
 
 while IFS= read -r -d '' file; do
     status=0
-    git diff --no-ext-diff --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$patch_path" || status=$?
+    git diff --no-ext-diff --no-color --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$patch_path" || status=$?
     if [[ $status -ne 0 && $status -ne 1 ]]; then
         echo "maprange: git diff --no-index failed for '${file}' (status ${status})." >&2
         exit "$status"
