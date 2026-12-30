@@ -6,10 +6,8 @@ import (
 	"time"
 
 	errorsmod "cosmossdk.io/errors"
-	"github.com/allora-network/allora-chain/app/params"
 	"github.com/allora-network/allora-chain/x/emissions/metrics"
 	"github.com/allora-network/allora-chain/x/emissions/types"
-	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // Registers a new network participant to the network for the first time for worker or reputer
@@ -134,21 +132,4 @@ func (ms msgServer) RemoveRegistration(ctx context.Context, msg *types.RemoveReg
 		Success: true,
 		Message: fmt.Sprintf("Node successfully removed from topic %d", msg.TopicId),
 	}, nil
-}
-
-func (ms msgServer) CheckBalanceForRegistration(ctx context.Context, address string) (success bool, fee sdk.Coin, err error) {
-	defer metrics.RecordMetrics("CheckBalanceForRegistration", time.Now(), &err)
-
-	moduleParams, err := ms.k.GetParams(ctx)
-	if err != nil {
-		return false, sdk.Coin{}, err
-	}
-	fee = sdk.NewCoin(params.DefaultBondDenom, moduleParams.RegistrationFee)
-	accAddress, err := sdk.AccAddressFromBech32(address)
-	if err != nil {
-		return false, fee, err
-	}
-	balance := ms.k.GetBankBalance(ctx, accAddress, fee.Denom)
-	success = balance.IsGTE(fee)
-	return success, fee, err
 }
