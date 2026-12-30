@@ -38,7 +38,7 @@ CGO_ENABLED=1 LEDGER_ENABLED=true make build
 CGO_ENABLED=1 LEDGER_ENABLED=true make install
 ```
 
-Use this opt-in only where the toolchain supports it. In particular, cross-compiling with `CGO_ENABLED=1` requires a C cross-compiler, and OpenBSD hosts and targets never enable Ledger. If cgo is needed for something else but Ledger is not, pass `LEDGER_ENABLED=false` explicitly.
+Use this opt-in only where the toolchain supports it. In particular, cross-compiling with `CGO_ENABLED=1` requires a C cross-compiler, and Ledger is never enabled automatically for OpenBSD hosts or targets. If cgo is needed for something else but Ledger is not, pass `LEDGER_ENABLED=false` explicitly.
 
 ## Checklist for updating global parameters
 

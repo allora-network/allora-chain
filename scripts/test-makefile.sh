@@ -135,20 +135,28 @@ assert_contains "$make_output" "OpenBSD detected" \
 assert_contains "$make_output" "1>&2" \
 	"cmd.exe OpenBSD warning redirects to stderr"
 
-# OpenBSD hosts and targets must both exclude Ledger, even with cgo enabled.
+# OpenBSD hosts and targets must both exclude Ledger, and the OpenBSD warning
+# must win over the cgo opt-in hint when cgo is disabled.
 for openbsd_host in Linux OpenBSD; do
 	if [ "$openbsd_host" = OpenBSD ]; then
 		openbsd_goos=linux
 	else
 		openbsd_goos=openbsd
 	fi
-	capture_make run_make -n HOST_OS="$openbsd_host" GOOS="$openbsd_goos" \
-		GOARCH=amd64 CGO_ENABLED=1 LEDGER_ENABLED=true build
-	assert_make_succeeded "OpenBSD Ledger exclusion ($openbsd_host/$openbsd_goos)"
-	assert_contains "$make_output" "OpenBSD detected, disabling ledger support" \
-		"$openbsd_host/$openbsd_goos emits the OpenBSD warning"
-	assert_not_contains "$make_output" '-tags "netgo pebbledb ledger"' \
-		"$openbsd_host/$openbsd_goos omits the Ledger build tag"
+	for openbsd_cgo in 0 1; do
+		capture_make run_make -n HOST_OS="$openbsd_host" GOOS="$openbsd_goos" \
+			GOARCH=amd64 CGO_ENABLED="$openbsd_cgo" LEDGER_ENABLED=true build
+		assert_make_succeeded \
+			"OpenBSD Ledger exclusion ($openbsd_host/$openbsd_goos cgo=$openbsd_cgo)"
+		assert_contains "$make_output" "OpenBSD detected, disabling ledger support" \
+			"$openbsd_host/$openbsd_goos cgo=$openbsd_cgo emits the OpenBSD warning"
+		assert_not_contains "$make_output" '-tags "netgo pebbledb ledger"' \
+			"$openbsd_host/$openbsd_goos cgo=$openbsd_cgo omits the Ledger build tag"
+		if [ "$openbsd_cgo" = 0 ]; then
+			assert_not_contains "$make_output" "set CGO_ENABLED=1 to enable" \
+				"$openbsd_host/$openbsd_goos cgo=0 omits the cgo opt-in hint"
+		fi
+	done
 done
 
 # Host-side Go tools must not inherit a cross-build GOOS/GOARCH command-line

@@ -71,10 +71,10 @@ LEDGER_TOOLCHAIN_ACTION := none
 ifeq ($(LEDGER_EFFECTIVE),true)
 LEDGER_TOOLCHAIN_ACTION := check-gcc
 else ifeq ($(LEDGER_ENABLED),true)
-ifeq ($(CGO_ENABLED),0)
-LEDGER_TOOLCHAIN_ACTION := warn-cgo
-else ifneq ($(filter OpenBSD openbsd,$(HOST_OS) $(GOOS)),)
+ifneq ($(filter OpenBSD openbsd,$(HOST_OS) $(GOOS)),)
 LEDGER_TOOLCHAIN_ACTION := warn-openbsd
+else ifeq ($(CGO_ENABLED),0)
+LEDGER_TOOLCHAIN_ACTION := warn-cgo
 endif
 endif
 
