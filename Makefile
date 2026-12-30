@@ -8,6 +8,19 @@ HOST_OS ?= $(shell uname -s)
 HOST_GOOS := $(shell go env GOHOSTOS)
 HOST_GOARCH := $(shell go env GOHOSTARCH)
 
+# OS identifies the host platform, not the shell that executes recipes. Git
+# Bash and MSYS provide a POSIX shell even on Windows, so use cmd.exe syntax
+# only when the actual recipe shell is cmd.exe (or make's Windows default).
+RECIPE_SHELL := posix
+ifeq ($(OS),Windows_NT)
+SHELL_BASENAME := $(notdir $(subst \,/,$(subst ",,$(strip $(SHELL)))))
+ifeq ($(SHELL_BASENAME),)
+RECIPE_SHELL := cmd
+else ifneq ($(filter cmd.exe CMD.EXE Cmd.exe Cmd.Exe cmd.EXE,$(SHELL_BASENAME)),)
+RECIPE_SHELL := cmd
+endif
+endif
+
 # Native macOS builds use cgo for the Keychain keyring backend and Ledger
 # hardware-wallet support. Every other host/target combination defaults to a
 # static, cgo-free build. An explicit CGO_ENABLED value always wins.
@@ -41,6 +54,20 @@ endif
 endif
 endif
 
+# Resolve the Ledger toolchain action once. The recipe below only needs to
+# render this policy for the active shell; it must not make feature decisions
+# after BUILD_FLAGS has already been expanded.
+LEDGER_TOOLCHAIN_ACTION := none
+ifeq ($(LEDGER_EFFECTIVE),true)
+LEDGER_TOOLCHAIN_ACTION := check-gcc
+else ifeq ($(LEDGER_ENABLED),true)
+ifeq ($(CGO_ENABLED),0)
+LEDGER_TOOLCHAIN_ACTION := warn-cgo
+else ifeq ($(HOST_OS),OpenBSD)
+LEDGER_TOOLCHAIN_ACTION := warn-openbsd
+endif
+endif
+
 # process build tags
 build_tags = netgo pebbledb
 ifeq ($(LEDGER_EFFECTIVE),true)
@@ -48,17 +75,6 @@ ifeq ($(LEDGER_EFFECTIVE),true)
 endif
 build_tags += $(BUILD_TAGS)
 build_tags := $(strip $(build_tags))
-
-# Windows validates the Ledger toolchain at parse time so the recipe below does
-# not need to feed cmd.exe POSIX shell syntax.
-ifeq ($(OS),Windows_NT)
-ifeq ($(LEDGER_EFFECTIVE),true)
-GCCEXE = $(shell where gcc.exe 2> NUL)
-ifeq ($(GCCEXE),)
-$(error gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false)
-endif
-endif
-endif
 
 whitespace :=
 whitespace += $(whitespace)
@@ -93,23 +109,37 @@ PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 
 all: install
 
-# Ledger toolchain validation runs at recipe time, after the build target's
-# target-specific CGO_ENABLED value is in scope. Windows validates gcc.exe
-# at parse time; the recipe itself stays POSIX.
-check-ledger-toolchain:
-	@if [ "$(LEDGER_EFFECTIVE)" = "true" ]; then \
-		command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
-	elif [ "$(LEDGER_ENABLED)" = "true" ]; then \
-		if [ "$(CGO_ENABLED)" = "0" ]; then \
-			echo "warning: LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable)" >&2; \
-		elif [ "$(HOST_OS)" = "OpenBSD" ]; then \
-			echo "warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988)" >&2; \
-		fi; \
-	fi
+# Ledger toolchain validation runs only when a build invokes it. The action is
+# resolved once; only the command syntax depends on the active recipe shell.
+# There is no parse-time compiler lookup, so unrelated goals do not need GCC.
+ifeq ($(RECIPE_SHELL),cmd)
+LEDGER_GCC_CHECK := where gcc.exe >NUL 2>&1 || (echo gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false 1>&2 & exit 1)
+LEDGER_WARN_CGO := echo warning: LEDGER_ENABLED=true requires cgo; building without Ledger support ^(set CGO_ENABLED=1 to enable^)
+LEDGER_WARN_OPENBSD := echo warning: OpenBSD detected, disabling ledger support - see https://github.com/cosmos/cosmos-sdk/issues/1988
+else
+LEDGER_GCC_CHECK := command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }
+LEDGER_WARN_CGO := echo "warning: LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable)" >&2
+LEDGER_WARN_OPENBSD := echo "warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988)" >&2
+endif
 
-install: export GOOS := $(GOOS)
-install: export CGO_ENABLED := $(CGO_ENABLED)
-install: check-ledger-toolchain
+ifeq ($(LEDGER_TOOLCHAIN_ACTION),check-gcc)
+check-ledger-toolchain:
+	@$(LEDGER_GCC_CHECK)
+else ifeq ($(LEDGER_TOOLCHAIN_ACTION),warn-cgo)
+check-ledger-toolchain:
+	@$(LEDGER_WARN_CGO)
+else ifeq ($(LEDGER_TOOLCHAIN_ACTION),warn-openbsd)
+check-ledger-toolchain:
+	@$(LEDGER_WARN_OPENBSD)
+else
+check-ledger-toolchain:
+	@exit 0
+endif
+
+install build build-local-edits: export GOOS := $(GOOS)
+install build build-local-edits: export CGO_ENABLED := $(CGO_ENABLED)
+install build build-local-edits: check-ledger-toolchain
+
 install:
 	# @echo "--> ensure dependencies have not been modified"
 	# @go mod verify
@@ -120,16 +150,10 @@ install:
 init:
 	./scripts/init.sh
 
-build: export GOOS := $(GOOS)
-build: export CGO_ENABLED := $(CGO_ENABLED)
-build: check-ledger-toolchain
 build:
 	mkdir -p $(BUILDDIR)/
 	GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILD_OUTPUT) github.com/allora-network/allora-chain/cmd/allorad
 
-build-local-edits: export GOOS := $(GOOS)
-build-local-edits: export CGO_ENABLED := $(CGO_ENABLED)
-build-local-edits: check-ledger-toolchain
 build-local-edits:
 	mkdir -p $(BUILDDIR)/
 	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILD_OUTPUT) github.com/allora-network/allora-chain/cmd/allorad
@@ -149,24 +173,42 @@ build-platform/%: FORCE
 		BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" \
 		BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_$(subst /,_,$*)
 
+# Host-side tools run in a sub-make with host GOOS/GOARCH command-line values.
+# Command-line variables are exported by make to the helper recipes on every
+# shell, avoiding POSIX-only `VAR=value command` prefixes on cmd.exe and
+# preventing a cross-build command line from leaking into host tools.
 lint:
+	@$(MAKE) --no-print-directory lint-host GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH)
+
+lint-host:
 	@echo "--> Running linter"
-	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m
-	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/check-defer-close .
-	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/fuzz-transitions
-	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
+	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m
+	@go run ./linter/check-defer-close .
+	@go run ./linter/fuzz-transitions
+	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
 
 build-maprange-linter:
+	@$(MAKE) --no-print-directory build-maprange-linter-host \
+		GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1
+
+build-maprange-linter-host:
 	@echo "--> Buiding maprange linter"
-	cd linter/maprange && GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1 go build -o bin/maprange.so -buildmode=plugin maprange.go
+	cd linter/maprange && go build -o bin/maprange.so -buildmode=plugin maprange.go
 
 maprange: build-maprange-linter
+	@$(MAKE) --no-print-directory maprange-host \
+		GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1
+
+maprange-host:
 	@echo "--> Running maprange linter"
-	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) CGO_ENABLED=1 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m --config linter/maprange/.golangci-maprange.yml
+	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout=10m --config linter/maprange/.golangci-maprange.yml
 
 duplicate-routes:
+	@$(MAKE) --no-print-directory duplicate-routes-host GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH)
+
+duplicate-routes-host:
 	@echo "--> Running duplicate route linter"
-	@GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
+	@go run ./linter/duplicate_routes $(PROTO_LINT_PATHS)
 
 # Outside the repo so a later image build and workspace uploads do not pick the logs up.
 # .dockerignore already excludes /test/localnet/; this keeps the logs out of the tree entirely.
@@ -186,4 +228,4 @@ integration-test:
 		go test -count=1 -timeout 30m -run '^TestExternalMultiTestSuite$$' ./test/integration/ -v || status=1; \
 	exit $$status
 
-.PHONY: all install build build-local-edits build-all-platforms check-ledger-toolchain lint build-maprange-linter maprange duplicate-routes
+.PHONY: all install build build-local-edits build-all-platforms check-ledger-toolchain lint lint-host build-maprange-linter build-maprange-linter-host maprange maprange-host duplicate-routes duplicate-routes-host
