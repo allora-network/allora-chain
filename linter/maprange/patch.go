@@ -20,20 +20,44 @@ type sectionPhase int
 
 const (
 	sectionNone sectionPhase = iota
+	sectionMetadataPending
 	sectionMetadataOnly
 	sectionOldHeaderSeen
 	sectionDestinationSeen
 	sectionHunkComplete
 )
 
+type pendingMetadata int
+
+const (
+	pendingNone       pendingMetadata = 0
+	pendingOldMode    pendingMetadata = 1 << 0
+	pendingRenameFrom pendingMetadata = 1 << 1
+	pendingCopyFrom   pendingMetadata = 1 << 2
+)
+
+type metadataKind int
+
+const (
+	metadataNone metadataKind = iota
+	metadataIndex
+	metadataOldMode
+	metadataNewMode
+	metadataNewFileMode
+	metadataDeletedFileMode
+	metadataSimilarityIndex
+	metadataDissimilarityIndex
+	metadataRenameFrom
+	metadataRenameTo
+	metadataCopyFrom
+	metadataCopyTo
+)
+
 type fileState struct {
 	currentFile        string
 	phase              sectionPhase
 	destinationDeleted bool
-	oldModeSeen        bool
-	renameFromSeen     bool
-	copyFromSeen       bool
-	metadataComplete   bool
+	pending            pendingMetadata
 }
 
 type hunkHeader struct {
@@ -43,11 +67,9 @@ type hunkHeader struct {
 }
 
 type patchParser struct {
-	added          map[string][]lineRange
-	paths          *pathNormalizer
-	file           fileState
-	sectionStarted bool
-	sawDiffSection bool
+	added map[string][]lineRange
+	paths *pathNormalizer
+	file  fileState
 }
 
 // initialize loads the patch ranges and path root once per analyzer instance.
@@ -77,27 +99,12 @@ func (s *analyzerState) initialize() {
 	})
 }
 
-// loadAddedLines returns the added-line ranges from the one-time initialization.
-func (s *analyzerState) loadAddedLines() (map[string][]lineRange, error) {
-	s.initialize()
-
-	return s.added, s.err
-}
-
-// parseAddedLines walks a unified diff in two stages: file metadata lines and
-// complete hunks. Only `+` lines inside a hunk body count as added; context
-// lines advance the new-file line without being recorded.
-func parseAddedLines(patch string) (map[string][]lineRange, error) {
-	paths, err := newPathNormalizer()
-	if err != nil {
-		return nil, err
-	}
-
-	return parseAddedLinesWithPaths(paths, patch)
-}
-
-// parseAddedLinesWithPaths parses a patch using the caller's captured path
-// root, so patch paths and analyzer filenames share one normalization base.
+// parseAddedLinesWithPaths walks a unified diff in two stages: file metadata
+// lines and complete hunks. Only `+` lines inside a hunk body count as added;
+// context lines advance the new-file line without being recorded.
+//
+// The caller supplies one captured path root, so patch paths and analyzer
+// filenames share a normalization base.
 func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][]lineRange, error) {
 	if strings.TrimSpace(patch) == "" {
 		return map[string][]lineRange{}, nil
@@ -113,7 +120,6 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 		lineNumber := i + 1
 
 		if strings.HasPrefix(line, "@@") {
-			parser.sawDiffSection = true
 			header, err := parseHunkHeader(line, lineNumber)
 			if err != nil {
 				return nil, err
@@ -140,10 +146,10 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 		}
 	}
 
-	if !parser.sawDiffSection {
+	if parser.file.phase == sectionNone {
 		return nil, fmt.Errorf("no recognized diff section found")
 	}
-	if !parser.sectionStarted || !parser.file.sectionComplete() {
+	if !parser.file.sectionComplete() {
 		return nil, fmt.Errorf("patch ended with an incomplete file section")
 	}
 
@@ -159,30 +165,26 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		return nil
 	}
 
+	metadata := classifyMetadata(line)
 	switch {
 	case strings.HasPrefix(line, "diff --git "):
 		// A new file section starts here. The following --- and +++ headers
 		// supply the source and destination state. A section that ends after
 		// its header (or only metadata that does not describe a complete
 		// change) is truncated, not an empty diff.
-		if p.sectionStarted && !p.file.sectionComplete() {
+		if p.file.phase != sectionNone && !p.file.sectionComplete() {
 			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
 		}
-		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
-		p.sectionStarted = true
-		p.sawDiffSection = true
+		p.file = fileState{phase: sectionMetadataPending} //nolint:exhaustruct // Zero value resets per-file state.
 	case strings.HasPrefix(line, "--- "):
 		// A second textual header before the previous section reaches a
 		// destination/hunk means the previous section was truncated.
-		if p.sectionStarted &&
-			(p.file.phase == sectionOldHeaderSeen || p.file.phase == sectionDestinationSeen) {
+		if p.file.phase == sectionOldHeaderSeen || p.file.phase == sectionDestinationSeen {
 			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
 		}
 		// The old-file header starts a new file section. The matching +++
 		// header must supply the destination before any hunk.
 		p.file = fileState{phase: sectionOldHeaderSeen} //nolint:exhaustruct // Zero value resets per-file state.
-		p.sectionStarted = true
-		p.sawDiffSection = true
 	case strings.HasPrefix(line, "+++ "):
 		if p.file.phase != sectionOldHeaderSeen {
 			return fmt.Errorf("line %d: destination header appears before a --- old-file header", lineNumber)
@@ -192,7 +194,6 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		// tab. Do not trim other whitespace: spaces are valid in paths.
 		path := parseDiffPath(strings.TrimPrefix(line, "+++ "))
 		p.file.phase = sectionDestinationSeen
-		p.sawDiffSection = true
 		if path == "/dev/null" {
 			p.file.currentFile = ""
 			p.file.destinationDeleted = true
@@ -208,15 +209,12 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	case line == `\ No newline at end of file`:
 		return nil
 	case strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ"):
-		if p.file.phase == sectionNone {
+		if p.file.phase == sectionNone || p.file.phase == sectionMetadataPending {
 			p.file.phase = sectionMetadataOnly
 		}
-		p.file.metadataComplete = true
-		p.sectionStarted = true
-		p.sawDiffSection = true
 		return nil
-	case isGitMetadataLine(line):
-		p.file.noteMetadata(line)
+	case metadata != metadataNone:
+		p.file.applyMetadata(metadata)
 		return nil
 	case strings.HasPrefix(line, "+"),
 		strings.HasPrefix(line, "-"),
@@ -241,66 +239,77 @@ func (f fileState) hasDestination() bool {
 // metadata-only change (mode, rename, copy, empty file, or binary).
 func (f fileState) sectionComplete() bool {
 	switch f.phase {
-	case sectionMetadataOnly:
-		return f.metadataComplete
-	case sectionHunkComplete:
+	case sectionMetadataOnly, sectionHunkComplete:
 		return true
 	default:
 		return false
 	}
 }
 
-// noteMetadata records whether the metadata seen so far forms a complete
-// file change on its own. Mode, rename, copy, and empty-file changes can be
-// complete without ---/+++ headers; an index line alone cannot.
-func (f *fileState) noteMetadata(line string) {
-	if f.phase == sectionNone {
-		f.phase = sectionMetadataOnly
-	}
-
+// classifyMetadata recognizes git's file-level metadata lines. Classifying once
+// keeps the recognized line set in a single place.
+func classifyMetadata(line string) metadataKind {
 	switch {
+	case strings.HasPrefix(line, "index "):
+		return metadataIndex
 	case strings.HasPrefix(line, "old mode "):
-		f.oldModeSeen = true
+		return metadataOldMode
 	case strings.HasPrefix(line, "new mode "):
-		if f.oldModeSeen {
-			f.metadataComplete = true
-		}
-	case strings.HasPrefix(line, "new file mode "),
-		strings.HasPrefix(line, "deleted file mode "):
-		f.metadataComplete = true
+		return metadataNewMode
+	case strings.HasPrefix(line, "new file mode "):
+		return metadataNewFileMode
+	case strings.HasPrefix(line, "deleted file mode "):
+		return metadataDeletedFileMode
+	case strings.HasPrefix(line, "similarity index "):
+		return metadataSimilarityIndex
+	case strings.HasPrefix(line, "dissimilarity index "):
+		return metadataDissimilarityIndex
 	case strings.HasPrefix(line, "rename from "):
-		f.renameFromSeen = true
+		return metadataRenameFrom
 	case strings.HasPrefix(line, "rename to "):
-		if f.renameFromSeen {
-			f.metadataComplete = true
-		}
+		return metadataRenameTo
 	case strings.HasPrefix(line, "copy from "):
-		f.copyFromSeen = true
+		return metadataCopyFrom
 	case strings.HasPrefix(line, "copy to "):
-		if f.copyFromSeen {
-			f.metadataComplete = true
-		}
+		return metadataCopyTo
+	default:
+		return metadataNone
 	}
 }
 
-// isGitMetadataLine reports whether line is standard git file-level metadata
-// that does not affect the added-line ranges.
-func isGitMetadataLine(line string) bool {
-	switch {
-	case strings.HasPrefix(line, "index "),
-		strings.HasPrefix(line, "old mode "),
-		strings.HasPrefix(line, "new mode "),
-		strings.HasPrefix(line, "new file mode "),
-		strings.HasPrefix(line, "deleted file mode "),
-		strings.HasPrefix(line, "similarity index "),
-		strings.HasPrefix(line, "dissimilarity index "),
-		strings.HasPrefix(line, "rename from "),
-		strings.HasPrefix(line, "rename to "),
-		strings.HasPrefix(line, "copy from "),
-		strings.HasPrefix(line, "copy to "):
-		return true
+// applyMetadata records metadata and promotes a metadata-only section to
+// complete when a mode/rename/copy pair is closed. New-file and deleted-file
+// mode lines are complete on their own.
+func (f *fileState) applyMetadata(kind metadataKind) {
+	if f.phase != sectionMetadataPending && f.phase != sectionMetadataOnly {
+		return
 	}
-	return false
+
+	switch kind {
+	case metadataOldMode:
+		f.pending |= pendingOldMode
+	case metadataNewMode:
+		if f.pending&pendingOldMode != 0 {
+			f.pending &^= pendingOldMode
+			f.phase = sectionMetadataOnly
+		}
+	case metadataNewFileMode, metadataDeletedFileMode:
+		f.phase = sectionMetadataOnly
+	case metadataRenameFrom:
+		f.pending |= pendingRenameFrom
+	case metadataRenameTo:
+		if f.pending&pendingRenameFrom != 0 {
+			f.pending &^= pendingRenameFrom
+			f.phase = sectionMetadataOnly
+		}
+	case metadataCopyFrom:
+		f.pending |= pendingCopyFrom
+	case metadataCopyTo:
+		if f.pending&pendingCopyFrom != 0 {
+			f.pending &^= pendingCopyFrom
+			f.phase = sectionMetadataOnly
+		}
+	}
 }
 
 // parseDiffPath strips the tab-delimited timestamp metadata git can append to

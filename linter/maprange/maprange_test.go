@@ -93,7 +93,7 @@ index 4444444..0000000
 -
 `
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 
 	keeperPath := testPathKey(t, "x/emissions/keeper/keeper.go")
@@ -118,7 +118,7 @@ func TestParseAddedLinesAddedSourceStartingWithPlusPlus(t *testing.T) {
 +last
 `
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 
 	fooPath := testPathKey(t, "foo.go")
@@ -133,7 +133,7 @@ func TestParseAddedLinesPreservesWhitespaceInPaths(t *testing.T) {
 		"@@ -0,0 +1,1 @@\n" +
 		"+package file\n"
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[testPathKey(t, "dir with spaces/file.go")])
 }
@@ -145,7 +145,7 @@ func TestParseAddedLinesStripsTimestampMetadata(t *testing.T) {
 		"@@ -0,0 +1,1 @@\n" +
 		"+package foo\n"
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[testPathKey(t, "foo.go")])
 }
@@ -161,7 +161,7 @@ func TestParseAddedLinesNoNewlineMarkers(t *testing.T) {
 \ No newline at end of file
 `
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[testPathKey(t, "foo.go")])
 }
@@ -172,24 +172,24 @@ func TestParseAddedLinesMalformedHunkHeader(t *testing.T) {
 @@ -1,2 +1,2
 `
 
-	_, err := parseAddedLines(patch)
+	_, err := parsePatch(t, patch)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "hunk header")
 }
 
-func TestLoadAddedLinesPropagatesParseError(t *testing.T) {
+func TestInitializePropagatesParseError(t *testing.T) {
 	patchPath := filepath.Join(t.TempDir(), "bad.patch")
 	require.NoError(t, os.WriteFile(patchPath, []byte("@@ not a hunk header\n"), 0o600))
 
 	state := new(analyzerState)
 	state.patchPath = patchPath
-	_, err := state.loadAddedLines()
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "parse patch")
-	require.Contains(t, err.Error(), "hunk header")
+	state.initialize()
+	require.Error(t, state.err)
+	require.Contains(t, state.err.Error(), "parse patch")
+	require.Contains(t, state.err.Error(), "hunk header")
 }
 
-func TestLoadAddedLinesCachesResultsAndErrors(t *testing.T) {
+func TestInitializeCachesResultsAndErrors(t *testing.T) {
 	dir := t.TempDir()
 	patchPath := filepath.Join(dir, "patch")
 	firstPatch := "diff --git a/foo.go b/foo.go\n" +
@@ -206,45 +206,47 @@ func TestLoadAddedLinesCachesResultsAndErrors(t *testing.T) {
 	state := new(analyzerState)
 	state.patchPath = patchPath
 	require.NoError(t, os.WriteFile(patchPath, []byte(firstPatch), 0o600))
-	first, err := state.loadAddedLines()
-	require.NoError(t, err)
+	state.initialize()
+	require.NoError(t, state.err)
+	first := state.added
 	require.Equal(t, []lineRange{{start: 1, end: 1}}, first[testPathKey(t, "foo.go")])
 
 	// Rewriting the same path must not change the cached result.
 	require.NoError(t, os.WriteFile(patchPath, []byte(secondPatch), 0o600))
-	second, err := state.loadAddedLines()
-	require.NoError(t, err)
-	require.Equal(t, first, second)
+	state.initialize()
+	require.NoError(t, state.err)
+	require.Equal(t, first, state.added)
 
 	badPatchPath := filepath.Join(dir, "bad.patch")
 	badState := new(analyzerState)
 	badState.patchPath = badPatchPath
 	require.NoError(t, os.WriteFile(badPatchPath, []byte("@@ not a hunk header\n"), 0o600))
-	_, firstErr := badState.loadAddedLines()
+	badState.initialize()
+	firstErr := badState.err
 	require.Error(t, firstErr)
 
 	// Errors are cached too: fixing the file does not change the result.
 	require.NoError(t, os.WriteFile(badPatchPath, []byte(firstPatch), 0o600))
-	_, secondErr := badState.loadAddedLines()
-	require.Error(t, secondErr)
-	require.Equal(t, firstErr.Error(), secondErr.Error())
+	badState.initialize()
+	require.Error(t, badState.err)
+	require.Equal(t, firstErr.Error(), badState.err.Error())
 }
 
 func TestParseAddedLinesRejectsGarbage(t *testing.T) {
-	_, err := parseAddedLines("this is not a diff\n")
+	_, err := parsePatch(t, "this is not a diff\n")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unrecognized patch content")
 }
 
 func TestParseAddedLinesRejectsMetadataWithoutDiffSection(t *testing.T) {
-	_, err := parseAddedLines("index 1111111..2222222 100644\n")
+	_, err := parsePatch(t, "index 1111111..2222222 100644\n")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no recognized diff section")
 }
 
 func TestParseAddedLinesAcceptsEmptyPatch(t *testing.T) {
 	for _, patch := range []string{"", "\n", "  \n\t\n"} {
-		added, err := parseAddedLines(patch)
+		added, err := parsePatch(t, patch)
 		require.NoError(t, err)
 		require.Empty(t, added)
 	}
@@ -255,7 +257,7 @@ func TestParseAddedLinesRejectsBlankHunkLine(t *testing.T) {
 		"+++ b/foo.go\n" +
 		"@@ -1 +1 @@\n"
 
-	_, err := parseAddedLines(patch)
+	_, err := parsePatch(t, patch)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unexpected empty line")
 }
@@ -269,7 +271,7 @@ func TestParseAddedLinesRejectsNonExactNoNewlineMarker(t *testing.T) {
 		"+new\n" +
 		"\\ No newline at end of file\n"
 
-	_, err := parseAddedLines(patch)
+	_, err := parsePatch(t, patch)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "malformed hunk line")
 }
@@ -284,7 +286,7 @@ func TestParseAddedLinesAcceptsBlankContextLine(t *testing.T) {
 		"-old\n" +
 		"+new\n"
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 	require.Equal(t, []lineRange{{start: 3, end: 3}}, added[testPathKey(t, "foo.go")])
 }
@@ -305,7 +307,7 @@ index 1111111..2222222 100644
 Binary files a/image.png and b/image.png differ
 `
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 	require.Empty(t, added)
 }
@@ -318,7 +320,7 @@ func TestParseAddedLinesRejectsStrayHunkLines(t *testing.T) {
 		"+one\n"
 
 	for _, stray := range []string{"+two", " context", "-removed", `\ stray`} {
-		_, err := parseAddedLines(header + stray + "\n")
+		_, err := parsePatch(t, header+stray+"\n")
 		require.Error(t, err, "stray line %q", stray)
 		require.Contains(t, err.Error(), "outside a hunk", "stray line %q", stray)
 	}
@@ -345,7 +347,7 @@ func TestParseAddedLinesRejectsTruncatedHunks(t *testing.T) {
 
 	for name, patch := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := parseAddedLines(patch)
+			_, err := parsePatch(t, patch)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "incomplete hunk")
 		})
@@ -357,6 +359,15 @@ func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
 		"diff header only": "diff --git a/foo.go b/foo.go\n",
 		"index only": "diff --git a/foo.go b/foo.go\n" +
 			"index 1111111..2222222 100644\n",
+		"old mode only": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n",
+		"rename from only": "diff --git a/foo.go b/foo.go\n" +
+			"rename from foo.go\n",
+		"copy from only": "diff --git a/foo.go b/foo.go\n" +
+			"copy from foo.go\n",
+		"mismatched metadata pair": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"rename to foo.go\n",
 		"old header only without diff": "--- a/foo.go\n",
 		"old header only": "diff --git a/foo.go b/foo.go\n" +
 			"--- a/foo.go\n",
@@ -386,7 +397,7 @@ func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
 
 	for name, patch := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := parseAddedLines(patch)
+			_, err := parsePatch(t, patch)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "incomplete")
 		})
@@ -412,11 +423,16 @@ func TestParseAddedLinesAcceptsMetadataOnlyFileSections(t *testing.T) {
 		"new empty file": "diff --git a/empty.go b/empty.go\n" +
 			"new file mode 100644\n" +
 			"index 0000000..e69de29\n",
+		"interleaved metadata pairs": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"rename from foo.go\n" +
+			"new mode 100755\n" +
+			"rename to bar.go\n",
 	}
 
 	for name, patch := range tests {
 		t.Run(name, func(t *testing.T) {
-			added, err := parseAddedLines(patch)
+			added, err := parsePatch(t, patch)
 			require.NoError(t, err)
 			require.Empty(t, added)
 		})
@@ -431,7 +447,7 @@ func TestParseAddedLinesRequiresDestinationHeader(t *testing.T) {
 +new
 `
 
-	_, err := parseAddedLines(patch)
+	_, err := parsePatch(t, patch)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "destination")
 }
@@ -446,7 +462,7 @@ deleted file mode 100644
 -
 `
 
-	added, err := parseAddedLines(patch)
+	added, err := parsePatch(t, patch)
 	require.NoError(t, err)
 	require.Empty(t, added)
 }
@@ -461,7 +477,7 @@ deleted file mode 100644
 +new
 `
 
-	_, err := parseAddedLines(patch)
+	_, err := parsePatch(t, patch)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "deleted destination")
 }
@@ -475,7 +491,7 @@ deleted file mode 100644
 +new
 `
 
-	_, err := parseAddedLines(patch)
+	_, err := parsePatch(t, patch)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "deleted destination")
 }
@@ -655,6 +671,25 @@ func TestMapRangePatchHelperRejectsGoSymlinks(t *testing.T) {
 		require.Contains(t, string(output), "untracked Go symlink")
 		require.Contains(t, string(output), "untracked-link.go")
 	})
+
+	t.Run("unstaged replacement", func(t *testing.T) {
+		repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+		writeFile("tracked.go", "package sample\n")
+		writeFile("replacement.go", "package sample\n")
+		runGit("add", "tracked.go", "replacement.go")
+		runGit("commit", "-q", "-m", "initial")
+		require.NoError(t, os.Remove(filepath.Join(repo, "tracked.go")))
+		require.NoError(t, os.Symlink("replacement.go", filepath.Join(repo, "tracked.go")))
+
+		patchPath := filepath.Join(t.TempDir(), "maprange.patch")
+		cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+		cmd.Dir = repo
+		cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+		output, err := cmd.CombinedOutput()
+		require.Error(t, err)
+		require.Contains(t, string(output), "tracked Go symlink")
+		require.Contains(t, string(output), "tracked.go")
+	})
 }
 
 func TestMapRangePatchHelperPreservesDestinationOnFailure(t *testing.T) {
@@ -724,40 +759,26 @@ func TestMapRangePatchHelperFetchesMissingBase(t *testing.T) {
 	root := t.TempDir()
 	remote := filepath.Join(root, "remote")
 	repo := filepath.Join(root, "repo")
-	gitEnv := append(os.Environ(),
-		"HOME="+t.TempDir(),
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_PAGER=cat",
-		"PAGER=cat",
-	)
-	runGit := func(dir string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = gitEnv
-		output, err := cmd.CombinedOutput()
-		require.NoError(t, err, string(output))
-		return string(output)
-	}
+	gitEnv := newMapRangeTestGitEnv(t)
 	writeRemoteFile := func(name, contents string) {
 		t.Helper()
 		require.NoError(t, os.WriteFile(filepath.Join(remote, name), []byte(contents), 0o600))
 	}
 
 	require.NoError(t, os.MkdirAll(remote, 0o700))
-	runGit(remote, "init", "-q")
-	runGit(remote, "config", "user.email", "test@example.com")
-	runGit(remote, "config", "user.name", "Test")
-	runGit(remote, "config", "commit.gpgsign", "false")
+	runMapRangeGit(t, gitEnv, remote, "init", "-q")
+	runMapRangeGit(t, gitEnv, remote, "config", "user.email", "test@example.com")
+	runMapRangeGit(t, gitEnv, remote, "config", "user.name", "Test")
+	runMapRangeGit(t, gitEnv, remote, "config", "commit.gpgsign", "false")
 	writeRemoteFile("file.go", "package sample\n")
-	runGit(remote, "add", "file.go")
-	runGit(remote, "commit", "-q", "-m", "initial")
+	runMapRangeGit(t, gitEnv, remote, "add", "file.go")
+	runMapRangeGit(t, gitEnv, remote, "commit", "-q", "-m", "initial")
 
-	runGit(root, "clone", "-q", remote, repo)
-	runGit(remote, "checkout", "-q", "-b", "force-push-base")
+	runMapRangeGit(t, gitEnv, root, "clone", "-q", remote, repo)
+	runMapRangeGit(t, gitEnv, remote, "checkout", "-q", "-b", "force-push-base")
 	writeRemoteFile("file.go", "package sample\n\nconst fromRemote = true\n")
-	runGit(remote, "add", "file.go")
-	runGit(remote, "commit", "-q", "-m", "remote base")
+	runMapRangeGit(t, gitEnv, remote, "add", "file.go")
+	runMapRangeGit(t, gitEnv, remote, "commit", "-q", "-m", "remote base")
 
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "untracked.go"), []byte("package sample\n\nconst untracked = true\n"), 0o600))
 	patchPath := filepath.Join(t.TempDir(), "maprange.patch")
@@ -781,11 +802,10 @@ func TestMapRangePatchHelperFetchesMissingBase(t *testing.T) {
 	require.Contains(t, string(patch), "+const untracked = true")
 }
 
-func newMapRangeTestRepo(t *testing.T) (string, []string, func(args ...string) string, func(name, contents string)) {
+func newMapRangeTestGitEnv(t *testing.T) []string {
 	t.Helper()
 
-	repo := t.TempDir()
-	gitEnv := append(os.Environ(),
+	return append(os.Environ(),
 		"HOME="+t.TempDir(),
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_PAGER=cat",
@@ -794,14 +814,27 @@ func newMapRangeTestRepo(t *testing.T) (string, []string, func(args ...string) s
 		"GIT_CONFIG_KEY_0=color.ui",
 		"GIT_CONFIG_VALUE_0=always",
 	)
+}
+
+func runMapRangeGit(t *testing.T, env []string, dir string, args ...string) string {
+	t.Helper()
+
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+	return string(output)
+}
+
+func newMapRangeTestRepo(t *testing.T) (string, []string, func(args ...string) string, func(name, contents string)) {
+	t.Helper()
+
+	repo := t.TempDir()
+	gitEnv := newMapRangeTestGitEnv(t)
 	runGit := func(args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = gitEnv
-		output, err := cmd.CombinedOutput()
-		require.NoError(t, err, string(output))
-		return string(output)
+		return runMapRangeGit(t, gitEnv, repo, args...)
 	}
 	writeFile := func(name, contents string) {
 		t.Helper()
@@ -814,6 +847,14 @@ func newMapRangeTestRepo(t *testing.T) (string, []string, func(args ...string) s
 	runGit("config", "commit.gpgsign", "false")
 
 	return repo, gitEnv, runGit, writeFile
+}
+
+func parsePatch(t *testing.T, patch string) (map[string][]lineRange, error) {
+	t.Helper()
+
+	paths, err := newPathNormalizer()
+	require.NoError(t, err)
+	return parseAddedLinesWithPaths(paths, patch)
 }
 
 func testPathNormalizer(t *testing.T) *pathNormalizer {

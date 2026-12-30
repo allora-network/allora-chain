@@ -45,12 +45,6 @@ func newAnalyzer() *analysis.Analyzer {
 	return analyzer
 }
 
-func (s *analyzerState) capturedPaths() (*pathNormalizer, error) {
-	s.initialize()
-
-	return s.paths, s.err
-}
-
 // New implements golangci-lint's plugin constructor contract.
 //
 //nolint:unparam // The plugin API requires the error return.

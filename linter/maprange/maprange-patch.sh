@@ -149,8 +149,8 @@ if ! git ls-files -s -z -- '*.go' > "$untracked_list"; then
 fi
 while IFS= read -r -d '' entry; do
     mode="${entry%% *}"
-    if [[ "$mode" == "120000" ]]; then
-        path="${entry#*$'\t'}"
+    path="${entry#*$'\t'}"
+    if [[ "$mode" == "120000" || -L "$path" ]]; then
         echo "maprange: tracked Go symlink '${path}' is not supported; replace it with a regular file." >&2
         exit 2
     fi
