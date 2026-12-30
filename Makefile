@@ -15,7 +15,6 @@ CGO_ENABLED ?= 1
 else
 CGO_ENABLED ?= 0
 endif
-export CGO_ENABLED
 
 # don't override user values
 ifeq (,$(VERSION))
@@ -31,35 +30,12 @@ BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 
 # process build tags
 LEDGER_ENABLED ?= true
-build_tags = netgo
-build_tags += pebbledb
+build_tags = netgo pebbledb
 ifeq ($(LEDGER_ENABLED),true)
-	ifeq ($(CGO_ENABLED),0)
-$(warning LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable))
-	else
-	ifeq ($(OS),Windows_NT)
-	GCCEXE = $(shell where gcc.exe 2> NUL)
-	ifeq ($(GCCEXE),)
-		$(error gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false)
-	else
-		build_tags += ledger
-	endif
-	else
-	UNAME_S = $(shell uname -s)
-	ifeq ($(UNAME_S),OpenBSD)
-		$(warning OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
-	else
-		GCC = $(shell command -v gcc 2> /dev/null)
-		ifeq ($(GCC),)
-			$(error gcc not installed for ledger support, please install or set LEDGER_ENABLED=false)
-		else
-			build_tags += ledger
-		endif
-	endif
-	endif
-	endif
+ifneq ($(CGO_ENABLED),0)
+	build_tags += ledger
 endif
-
+endif
 build_tags += $(BUILD_TAGS)
 build_tags := $(strip $(build_tags))
 
@@ -96,7 +72,24 @@ PROTO_LINT_PATHS ?= x/emissions/proto x/mint/proto
 
 all: install
 
+# Ledger toolchain validation runs at recipe time, after the build target's
+# target-specific CGO_ENABLED value is in scope.
+check-ledger-toolchain:
+	@if [ "$(LEDGER_ENABLED)" = "true" ] && [ "$(CGO_ENABLED)" = "0" ]; then \
+		echo "warning: LEDGER_ENABLED=true requires cgo; building without Ledger support (set CGO_ENABLED=1 to enable)" >&2; \
+	elif [ "$(LEDGER_ENABLED)" = "true" ] && [ "$(CGO_ENABLED)" != "0" ]; then \
+		if [ "$(OS)" = "Windows_NT" ]; then \
+			where gcc.exe >NUL 2>&1 || { echo "gcc.exe not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
+		elif [ "$$(uname -s)" = "OpenBSD" ]; then \
+			echo "warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988)" >&2; \
+		else \
+			command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
+		fi; \
+	fi
+
 install: export GOOS := $(GOOS)
+install: export CGO_ENABLED := $(CGO_ENABLED)
+install: check-ledger-toolchain
 install:
 	# @echo "--> ensure dependencies have not been modified"
 	# @go mod verify
@@ -108,26 +101,32 @@ init:
 	./scripts/init.sh
 
 build: export GOOS := $(GOOS)
+build: export CGO_ENABLED := $(CGO_ENABLED)
+build: check-ledger-toolchain
 build:
 	mkdir -p $(BUILDDIR)/
 	GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILD_OUTPUT) github.com/allora-network/allora-chain/cmd/allorad
 
 build-local-edits: export GOOS := $(GOOS)
+build-local-edits: export CGO_ENABLED := $(CGO_ENABLED)
+build-local-edits: check-ledger-toolchain
 build-local-edits:
 	mkdir -p $(BUILDDIR)/
 	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILD_OUTPUT) github.com/allora-network/allora-chain/cmd/allorad
 
+PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+
+build-all-platforms: $(addprefix build-platform/,$(PLATFORMS))
+
 # Each sub-make parses its own command line with cgo disabled and Ledger off,
 # so cross-builds skip host GCC checks without affecting other goals in the
-# invoking make.
-build-all-platforms:
-	mkdir -p $(BUILDDIR)/
-	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=linux GOARCH=amd64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_amd64
-	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=linux GOARCH=arm64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_arm64
-	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=darwin GOARCH=amd64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_darwin_amd64
-	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=darwin GOARCH=arm64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_darwin_arm64
-	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=windows GOARCH=amd64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_windows_amd64
-	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false GOOS=windows GOARCH=arm64 BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_windows_arm64
+# invoking make. Platform targets are independent for parallel scheduling.
+build-platform/%:
+	$(MAKE) build CGO_ENABLED=0 LEDGER_ENABLED=false \
+		GOOS=$(word 1,$(subst /, ,$*)) \
+		GOARCH=$(word 2,$(subst /, ,$*)) \
+		BUILD_TAGS="$(filter-out ledger,$(BUILD_TAGS))" \
+		BUILD_OUTPUT=$(BUILDDIR)/allora-chain_$(BUILD_VERSION)_$(subst /,_,$*)
 
 lint:
 	@echo "--> Running linter"
@@ -166,4 +165,4 @@ integration-test:
 		go test -count=1 -timeout 30m -run '^TestExternalMultiTestSuite$$' ./test/integration/ -v || status=1; \
 	exit $$status
 
-.PHONY: all install build build-local-edits build-all-platforms lint build-maprange-linter maprange duplicate-routes
+.PHONY: all install build build-local-edits build-all-platforms check-ledger-toolchain lint build-maprange-linter maprange duplicate-routes
