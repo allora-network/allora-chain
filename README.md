@@ -44,11 +44,13 @@ git clone -b <latest-release-tag> https://github.com/allora-network/allora-chain
 cd allora-chain && make install
 ```
 
-Native macOS source builds use cgo for Keychain and Ledger support; other host/target combinations default to cgo-free builds without Ledger. Ledger is disabled when either the host or the target is OpenBSD. To opt in on a native platform with the required C toolchain, run:
+Native macOS source builds use cgo for Keychain and Ledger support; other host/target combinations default to cgo-free builds without Ledger. Ledger is not enabled automatically when either the host or the target is OpenBSD. To opt in on a native platform with the required C toolchain, run:
 
 ```sh
 CGO_ENABLED=1 LEDGER_ENABLED=true make install
 ```
+
+`LEDGER_ENABLED=false` prevents the automatic `ledger` build tag even with cgo enabled; a user-supplied `BUILD_TAGS` can still add it explicitly.
 
 Note: Depending on your `go` setup you may need to add `$GOPATH/bin` to your `$PATH`.
 
