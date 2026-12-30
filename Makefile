@@ -96,10 +96,6 @@ all: install
 # Ledger toolchain validation runs at recipe time, after the build target's
 # target-specific CGO_ENABLED value is in scope. Windows uses a cmd.exe-safe
 # recipe and validates gcc.exe at parse time; POSIX validation stays here.
-ifeq ($(OS),Windows_NT)
-check-ledger-toolchain:
-	@if "$(LEDGER_ENABLED)"=="false" (exit /b 0) else if "$(LEDGER_EFFECTIVE)"=="true" (exit /b 0) else if "$(CGO_ENABLED)"=="0" (echo warning: LEDGER_ENABLED=true requires cgo; building without Ledger support ^(set CGO_ENABLED=1 to enable^)) else (echo warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988))
-else
 check-ledger-toolchain:
 	@if [ "$(LEDGER_EFFECTIVE)" = "true" ]; then \
 		command -v gcc >/dev/null 2>&1 || { echo "gcc not installed for ledger support, please install or set LEDGER_ENABLED=false" >&2; exit 1; }; \
@@ -110,7 +106,6 @@ check-ledger-toolchain:
 			echo "warning: OpenBSD detected, disabling ledger support (https://github.com/cosmos/cosmos-sdk/issues/1988)" >&2; \
 		fi; \
 	fi
-endif
 
 install: export GOOS := $(GOOS)
 install: export CGO_ENABLED := $(CGO_ENABLED)
@@ -190,4 +185,4 @@ integration-test:
 		go test -count=1 -timeout 30m -run '^TestExternalMultiTestSuite$$' ./test/integration/ -v || status=1; \
 	exit $$status
 
-.PHONY: all install build build-local-edits build-all-platforms check-ledger-toolchain lint build-maprange-linter maprange duplicate-routes
+.PHONY: all install build build-local-edits build-all-platforms $(addprefix build-platform/,$(PLATFORMS)) check-ledger-toolchain lint build-maprange-linter maprange duplicate-routes
