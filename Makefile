@@ -30,6 +30,13 @@ endif
 # Sanitized version for filenames: strip leading v, replace / with -
 BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 
+# build-all-platforms is always non-Ledger. Set this before the Ledger
+# conditional below so it also skips the host GCC checks; a command-line
+# LEDGER_ENABLED value cannot re-enable them for this goal.
+ifneq ($(filter build-all-platforms,$(MAKECMDGOALS)),)
+override LEDGER_ENABLED := false
+endif
+
 # process build tags
 LEDGER_ENABLED ?= true
 build_tags = netgo
@@ -67,25 +74,24 @@ build_tags := $(strip $(build_tags))
 whitespace :=
 whitespace += $(whitespace)
 comma := ,
-build_tags_comma_sep = $(subst $(whitespace),$(comma),$(build_tags))
+build_tags_comma_sep := $(subst $(whitespace),$(comma),$(build_tags))
 
-# Update the ldflags with the app, client & server names. These are
-# recursively expanded so target-specific build tags also reach the binary's
-# build metadata.
-ldflags = $(strip \
-	-X github.com/cosmos/cosmos-sdk/version.Name=allora \
+# Update the ldflags with the app, client & server names
+ldflags = -X github.com/cosmos/cosmos-sdk/version.Name=allora \
 	-X github.com/cosmos/cosmos-sdk/version.AppName=allorad \
 	-X github.com/cosmos/cosmos-sdk/version.Version=$(VERSION) \
 	-X github.com/cosmos/cosmos-sdk/version.Commit=$(COMMIT) \
-	-X "github.com/cosmos/cosmos-sdk/version.BuildTags=$(build_tags_comma_sep)" \
-	$(LDFLAGS))
+	-X "github.com/cosmos/cosmos-sdk/version.BuildTags=$(build_tags_comma_sep)"
+
+ldflags += $(LDFLAGS)
+ldflags := $(strip $(ldflags))
 
 gcflags = all=-N -l
 
 ifeq ($(DEBUG),true)
-	BUILD_FLAGS = -tags "$(build_tags)" -ldflags '$(ldflags)' -gcflags '$(gcflags)'
+	BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)' -gcflags '$(gcflags)'
 else
-	BUILD_FLAGS = -tags "$(build_tags)" -ldflags '$(ldflags)'
+	BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)'
 endif
 BUILDDIR ?= $(CURDIR)/build
 
@@ -118,12 +124,9 @@ build-local-edits:
 	mkdir -p $(BUILDDIR)/
 	go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/ github.com/allora-network/allora-chain/cmd/allorad
 
-# Cross-builds are always cgo-free and non-Ledger, including when invoked from
-# a native macOS host. BUILD_FLAGS is recursively expanded, so these
-# target-specific build tags replace the host defaults above.
+# Cross-builds are always cgo-free, including when invoked from a native macOS
+# host. Ledger is disabled for this goal before the tag/GCC checks above.
 build-all-platforms: CGO_ENABLED := 0
-build-all-platforms: LEDGER_ENABLED := false
-build-all-platforms: build_tags := $(strip netgo pebbledb $(BUILD_TAGS))
 build-all-platforms:
 	mkdir -p $(BUILDDIR)/
 	GOOS=linux GOARCH=amd64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_amd64 github.com/allora-network/allora-chain/cmd/allorad
