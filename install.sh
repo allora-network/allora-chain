@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# Exit immediately on any error so the success message is never shown after a failure
+set -e
+
 # Define the application name
 APP_NAME="allorad"
 
