@@ -7,10 +7,9 @@ GOOS ?= $(shell go env GOOS)
 HOST_GOOS := $(shell go env GOHOSTOS)
 HOST_GOARCH := $(shell go env GOHOSTARCH)
 
-# cgo is no longer needed for wasm, but a native macOS build still needs it for
-# the Keychain keyring backend and Ledger hardware-wallet support. Every other
-# host/target combination defaults to a static, cgo-free build. An explicit
-# CGO_ENABLED value always wins.
+# Native macOS builds use cgo for the Keychain keyring backend and Ledger
+# hardware-wallet support. Every other host/target combination defaults to a
+# static, cgo-free build. An explicit CGO_ENABLED value always wins.
 ifeq ($(shell uname -s)/$(GOOS),Darwin/darwin)
 CGO_ENABLED ?= 1
 else
@@ -35,6 +34,7 @@ BUILD_VERSION := $(subst /,-,$(VERSION:v%=%))
 # LEDGER_ENABLED value cannot re-enable them for this goal.
 ifneq ($(filter build-all-platforms,$(MAKECMDGOALS)),)
 override LEDGER_ENABLED := false
+override BUILD_TAGS := $(filter-out ledger,$(BUILD_TAGS))
 endif
 
 # process build tags
@@ -126,7 +126,7 @@ build-local-edits:
 
 # Cross-builds are always cgo-free, including when invoked from a native macOS
 # host. Ledger is disabled for this goal before the tag/GCC checks above.
-build-all-platforms: CGO_ENABLED := 0
+build-all-platforms: override CGO_ENABLED := 0
 build-all-platforms:
 	mkdir -p $(BUILDDIR)/
 	GOOS=linux GOARCH=amd64 GOWORK=off go build -mod=readonly  $(BUILD_FLAGS) -o $(BUILDDIR)/allora-chain_$(BUILD_VERSION)_linux_amd64 github.com/allora-network/allora-chain/cmd/allorad
