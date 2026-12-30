@@ -357,8 +357,25 @@ func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
 		"diff header only": "diff --git a/foo.go b/foo.go\n",
 		"index only": "diff --git a/foo.go b/foo.go\n" +
 			"index 1111111..2222222 100644\n",
+		"old header only without diff": "--- a/foo.go\n",
 		"old header only": "diff --git a/foo.go b/foo.go\n" +
 			"--- a/foo.go\n",
+		"destination without hunk": "diff --git a/foo.go b/foo.go\n" +
+			"--- a/foo.go\n" +
+			"+++ b/foo.go\n",
+		"destination without hunk before complete section": "diff --git a/foo.go b/foo.go\n" +
+			"--- a/foo.go\n" +
+			"+++ b/foo.go\n" +
+			"diff --git a/bar.go b/bar.go\n" +
+			"--- a/bar.go\n" +
+			"+++ b/bar.go\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package bar\n",
+		"old header before textual section": "--- a/foo.go\n" +
+			"--- a/bar.go\n" +
+			"+++ b/bar.go\n" +
+			"@@ -0,0 +1 @@\n" +
+			"+package bar\n",
 		"header before complete section": "diff --git a/foo.go b/foo.go\n" +
 			"diff --git a/bar.go b/bar.go\n" +
 			"--- a/bar.go\n" +
@@ -372,6 +389,36 @@ func TestParseAddedLinesRejectsIncompleteFileSections(t *testing.T) {
 			_, err := parseAddedLines(patch)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "incomplete")
+		})
+	}
+}
+
+func TestParseAddedLinesAcceptsMetadataOnlyFileSections(t *testing.T) {
+	tests := map[string]string{
+		"mode change": "diff --git a/foo.go b/foo.go\n" +
+			"old mode 100644\n" +
+			"new mode 100755\n",
+		"rename": "diff --git a/old.go b/new.go\n" +
+			"similarity index 100%\n" +
+			"rename from old.go\n" +
+			"rename to new.go\n",
+		"copy": "diff --git a/a.go b/b.go\n" +
+			"similarity index 100%\n" +
+			"copy from a.go\n" +
+			"copy to b.go\n",
+		"binary": "diff --git a/image.png b/image.png\n" +
+			"index 1111111..2222222 100644\n" +
+			"Binary files a/image.png and b/image.png differ\n",
+		"new empty file": "diff --git a/empty.go b/empty.go\n" +
+			"new file mode 100644\n" +
+			"index 0000000..e69de29\n",
+	}
+
+	for name, patch := range tests {
+		t.Run(name, func(t *testing.T) {
+			added, err := parseAddedLines(patch)
+			require.NoError(t, err)
+			require.Empty(t, added)
 		})
 	}
 }
@@ -476,37 +523,7 @@ func TestMapRangePatchHelperDisablesColor(t *testing.T) {
 		t.Skip("git is not available")
 	}
 
-	repo := t.TempDir()
-	home := t.TempDir()
-	gitEnv := append(os.Environ(),
-		"HOME="+home,
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_PAGER=cat",
-		"PAGER=cat",
-		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=color.ui",
-		"GIT_CONFIG_VALUE_0=always",
-	)
-
-	runGit := func(args ...string) string {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = gitEnv
-		output, err := cmd.CombinedOutput()
-		require.NoError(t, err, string(output))
-		return string(output)
-	}
-
-	writeFile := func(name, contents string) {
-		t.Helper()
-		require.NoError(t, os.WriteFile(filepath.Join(repo, name), []byte(contents), 0o600))
-	}
-
-	runGit("init", "-q")
-	runGit("config", "user.email", "test@example.com")
-	runGit("config", "user.name", "Test")
-	runGit("config", "commit.gpgsign", "false")
+	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
 	writeFile("file.go", "package sample\n\nfunc f() {\n\toldCall()\n}\n")
 	runGit("add", "file.go")
 	runGit("commit", "-q", "-m", "initial")
@@ -565,20 +582,23 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
 	writeFile("file.go", "package sample\n")
 	writeFile("tracked.txt", "keep me\n")
+	writeFile("untracked-target.txt", "leave me\n")
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, "dir"), 0o700))
 	writeFile("dir/tracked.txt", "nested\n")
 	require.NoError(t, os.Symlink(filepath.Join(repo, "tracked.txt"), filepath.Join(repo, "link.patch")))
 	require.NoError(t, os.Symlink(filepath.Join(repo, "tracked.txt"), filepath.Join(repo, "out.patch.untracked")))
+	require.NoError(t, os.Symlink(filepath.Join(repo, "untracked-target.txt"), filepath.Join(repo, "link-untracked.patch")))
 	runGit("add", "file.go", "tracked.txt", "dir/tracked.txt")
 	runGit("commit", "-q", "-m", "initial")
 
 	for name, path := range map[string]string{
-		"go source":       "file.go",
-		"tracked file":    "tracked.txt",
-		"untracked go":    "out.go",
-		"tracked nested":  "dir/tracked.txt",
-		"symlinked":       "link.patch",
-		"sidecar symlink": "out.patch",
+		"go source":           "file.go",
+		"tracked file":        "tracked.txt",
+		"untracked go":        "out.go",
+		"tracked nested":      "dir/tracked.txt",
+		"symlinked":           "link.patch",
+		"sidecar symlink":     "out.patch",
+		"symlinked untracked": "link-untracked.patch",
 	} {
 		t.Run(name, func(t *testing.T) {
 			cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), filepath.Join(repo, path)) //nolint:gosec // G204: the helper path is fixed.
@@ -593,6 +613,45 @@ func TestMapRangePatchHelperRejectsUnsafePatchPaths(t *testing.T) {
 	contents, err := os.ReadFile(filepath.Join(repo, "tracked.txt"))
 	require.NoError(t, err)
 	require.Equal(t, "keep me\n", string(contents))
+
+	contents, err = os.ReadFile(filepath.Join(repo, "untracked-target.txt"))
+	require.NoError(t, err)
+	require.Equal(t, "leave me\n", string(contents))
+}
+
+func TestMapRangePatchHelperPreservesDestinationOnFailure(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+
+	repo, gitEnv, runGit, writeFile := newMapRangeTestRepo(t)
+	writeFile("file.go", "package sample\n")
+	runGit("add", "file.go")
+	runGit("commit", "-q", "-m", "initial")
+	writeFile("file.go", "package sample\n\nconst changed = true\n")
+
+	patchDir := t.TempDir()
+	patchPath := filepath.Join(patchDir, "maprange.patch")
+	require.NoError(t, os.WriteFile(patchPath, []byte("keep me\n"), 0o600))
+
+	// A corrupt index makes the diff/ls-files stage fail after the helper has
+	// created its temporary files. The existing destination must survive.
+	require.NoError(t, os.WriteFile(filepath.Join(repo, ".git", "index"), []byte("broken"), 0o600))
+	cmd := exec.Command(filepath.Join(linterDir(t), "maprange-patch.sh"), patchPath) //nolint:gosec // G204: the helper path is fixed and the patch path is a temp dir.
+	cmd.Dir = repo
+	cmd.Env = append(gitEnv, "MAPRANGE_BASE=HEAD")
+	output, err := cmd.CombinedOutput()
+	require.Error(t, err)
+	require.NotEmpty(t, output)
+
+	contents, err := os.ReadFile(patchPath)
+	require.NoError(t, err)
+	require.Equal(t, "keep me\n", string(contents))
+	for _, pattern := range []string{".maprange-patch.*", ".maprange-untracked.*"} {
+		leftovers, globErr := filepath.Glob(filepath.Join(patchDir, pattern))
+		require.NoError(t, globErr)
+		require.Empty(t, leftovers)
+	}
 }
 
 func TestMapRangePatchHelperAuditsFullTreeFromEmptyBase(t *testing.T) {

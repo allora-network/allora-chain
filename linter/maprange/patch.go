@@ -21,6 +21,7 @@ type fileState struct {
 	oldHeaderSeen      bool
 	destinationSeen    bool
 	destinationDeleted bool
+	hunkSeen           bool
 	oldModeSeen        bool
 	renameFromSeen     bool
 	copyFromSeen       bool
@@ -40,31 +41,36 @@ type patchParser struct {
 	sawDiffSection bool
 }
 
-// loadAddedLines parses the configured patch once per analyzer instance. An
-// empty patch path leaves every line in scope.
-func (s *analyzerState) loadAddedLines() (map[string][]lineRange, error) {
-	if s.patchPath == "" {
-		return map[string][]lineRange{}, nil
-	}
-
+// initialize loads the patch ranges and path root once per analyzer instance.
+// An empty patch path leaves every line in scope.
+func (s *analyzerState) initialize() {
 	s.once.Do(func() {
+		if s.patchPath == "" {
+			s.added = map[string][]lineRange{}
+			return
+		}
+
+		s.paths, s.err = newPathNormalizer()
+		if s.err != nil {
+			return
+		}
+
 		contents, err := os.ReadFile(s.patchPath)
 		if err != nil {
 			s.err = fmt.Errorf("read patch %q: %w", s.patchPath, err)
 			return
 		}
 
-		paths, err := s.capturedPaths()
-		if err != nil {
-			s.err = err
-			return
-		}
-
-		s.added, s.err = parseAddedLinesWithPaths(paths, string(contents))
+		s.added, s.err = parseAddedLinesWithPaths(s.paths, string(contents))
 		if s.err != nil {
 			s.err = fmt.Errorf("parse patch %q: %w", s.patchPath, s.err)
 		}
 	})
+}
+
+// loadAddedLines returns the added-line ranges from the one-time initialization.
+func (s *analyzerState) loadAddedLines() (map[string][]lineRange, error) {
+	s.initialize()
 
 	return s.added, s.err
 }
@@ -114,6 +120,7 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 			if err != nil {
 				return nil, err
 			}
+			parser.file.hunkSeen = true
 			parser.addRanges(ranges)
 			i = nextLine - 1
 			continue
@@ -127,7 +134,7 @@ func parseAddedLinesWithPaths(paths *pathNormalizer, patch string) (map[string][
 	if !parser.sawDiffSection {
 		return nil, fmt.Errorf("no recognized diff section found")
 	}
-	if !parser.file.complete {
+	if !parser.file.sectionComplete() {
 		return nil, fmt.Errorf("patch ended with an incomplete file section")
 	}
 
@@ -149,12 +156,17 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		// supply the source and destination state. A section that ends after
 		// its header (or only metadata that does not describe a complete
 		// change) is truncated, not an empty diff.
-		if p.sawDiffSection && !p.file.complete {
+		if p.sawDiffSection && !p.file.sectionComplete() {
 			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
 		}
 		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
 		p.sawDiffSection = true
 	case strings.HasPrefix(line, "--- "):
+		// A second textual header before the previous section reaches a
+		// destination/hunk means the previous section was truncated.
+		if (p.file.oldHeaderSeen || p.file.destinationSeen) && !p.file.sectionComplete() {
+			return fmt.Errorf("line %d: previous diff section is incomplete", lineNumber)
+		}
 		// The old-file header starts a new file section. The matching +++
 		// header must supply the destination before any hunk.
 		p.file = fileState{} //nolint:exhaustruct // Zero value resets per-file state.
@@ -170,7 +182,6 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 		path := parseDiffPath(strings.TrimPrefix(line, "+++ "))
 		p.file.oldHeaderSeen = false
 		p.file.destinationSeen = true
-		p.file.complete = true
 		p.sawDiffSection = true
 		if path == "/dev/null" {
 			p.file.currentFile = ""
@@ -203,6 +214,20 @@ func (p *patchParser) parseMetadataLine(line string, lineNumber int) error {
 	}
 
 	return nil
+}
+
+// sectionComplete reports whether the current file section has everything a
+// valid diff needs: a consumed hunk for a textual section, or a complete
+// metadata-only change (mode, rename, copy, empty file, or binary).
+func (f fileState) sectionComplete() bool {
+	if f.destinationSeen {
+		return f.hunkSeen
+	}
+	if f.oldHeaderSeen {
+		return false
+	}
+
+	return f.complete
 }
 
 // noteMetadata records whether the metadata seen so far forms a complete

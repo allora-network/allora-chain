@@ -123,15 +123,37 @@ else
     diff_base="$merge_base"
 fi
 
-mkdir -p "$(dirname "$patch_path")"
-untracked_list="${patch_path}.untracked"
-if path_is_unsafe "$untracked_list"; then
+patch_dir="$(dirname "$patch_path")"
+mkdir -p "$patch_dir"
+
+# Keep the legacy sidecar path guarded even though the untracked list is now
+# allocated with mktemp. Existing callers may still have a stale
+# ${patch_path}.untracked that must not be a symlink, Go source, or tracked
+# file.
+sidecar_path="${patch_path}.untracked"
+if path_is_unsafe "$sidecar_path"; then
     echo "maprange: untracked list path must not name a symlinked, Go source, or tracked file." >&2
     exit 2
 fi
-trap 'rm -f "$untracked_list"' EXIT
 
-if ! git diff --no-ext-diff --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$patch_path"; then
+# Write both temporary files in the destination directory so the final mv is
+# atomic. A failure leaves any pre-existing patch untouched.
+tmp_patch=""
+untracked_list=""
+cleanup() {
+    if [[ -n "$tmp_patch" ]]; then
+        rm -f "$tmp_patch"
+    fi
+    if [[ -n "$untracked_list" ]]; then
+        rm -f "$untracked_list"
+    fi
+}
+trap cleanup EXIT
+
+tmp_patch="$(mktemp "${patch_dir%/}/.maprange-patch.XXXXXX")"
+untracked_list="$(mktemp "${patch_dir%/}/.maprange-untracked.XXXXXX")"
+
+if ! git diff --no-ext-diff --no-textconv --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ "$diff_base" -- '*.go' > "$tmp_patch"; then
     echo "maprange: failed to diff tracked files against '${diff_base}'." >&2
     exit 1
 fi
@@ -143,9 +165,15 @@ fi
 
 while IFS= read -r -d '' file; do
     status=0
-    git diff --no-ext-diff --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$patch_path" || status=$?
+    git diff --no-ext-diff --no-textconv --no-color --text --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$file" >> "$tmp_patch" || status=$?
     if [[ $status -ne 0 && $status -ne 1 ]]; then
         echo "maprange: git diff --no-index failed for '${file}' (status ${status})." >&2
         exit "$status"
     fi
 done < "$untracked_list"
+
+if ! mv -f -- "$tmp_patch" "$patch_path"; then
+    echo "maprange: failed to move the completed patch into place." >&2
+    exit 1
+fi
+tmp_patch=""

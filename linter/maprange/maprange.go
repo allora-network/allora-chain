@@ -24,10 +24,8 @@ type analyzerState struct {
 	patchPath string
 	once      sync.Once
 	added     map[string][]lineRange
-	err       error
-	pathsOnce sync.Once
 	paths     *pathNormalizer
-	pathsErr  error
+	err       error
 }
 
 func newAnalyzer() *analysis.Analyzer {
@@ -48,11 +46,9 @@ func newAnalyzer() *analysis.Analyzer {
 }
 
 func (s *analyzerState) capturedPaths() (*pathNormalizer, error) {
-	s.pathsOnce.Do(func() {
-		s.paths, s.pathsErr = newPathNormalizer()
-	})
+	s.initialize()
 
-	return s.paths, s.pathsErr
+	return s.paths, s.err
 }
 
 // New implements golangci-lint's plugin constructor contract.
