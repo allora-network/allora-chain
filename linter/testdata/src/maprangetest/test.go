@@ -45,3 +45,31 @@ func testMapRangeWithTrailingDirective() {
 	for range m { //maprange:ignore the range body does not observe iteration order
 	}
 }
+
+func testTrailingDirectiveDoesNotLeakToNextLine() {
+	m := map[string]int{"a": 1, "b": 2}
+	for range m { //maprange:ignore the outer loop's order is irrelevant
+		for k := range m { // want "range over map detected, which can be non-deterministic"
+			_ = k
+		}
+	}
+}
+
+func testIndentedStandaloneDirective() {
+	m := map[string]int{"a": 1, "b": 2}
+	if len(m) > 0 {
+		//maprange:ignore the range body does not observe iteration order
+		for k := range m {
+			_ = k
+		}
+	}
+}
+
+func testMultilineStandaloneDirectiveGroup() {
+	m := map[string]int{"a": 1, "b": 2}
+	//maprange:ignore only keys are collected here;
+	// they are sorted below before use.
+	for k := range m {
+		_ = k
+	}
+}

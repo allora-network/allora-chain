@@ -13,12 +13,20 @@ range over the sorted slice) or an explicit suppression.
 `.github/workflows/golangci-lint.yml`.
 
 To avoid failing on the map ranges that predate this check, `make maprange`
-only reports findings on lines added relative to `MAPRANGE_BASE` (the merge
-base with `origin/main` by default). Override the base when needed:
+only reports findings on lines added relative to `MAPRANGE_BASE`. The base is
+`origin/main` when that ref is resolvable; otherwise `MAPRANGE_BASE` must be
+set explicitly. `linter/maprange-patch.sh` validates the base and the merge
+base, and fails rather than silently reducing coverage to `HEAD`:
 
 ```
 make maprange MAPRANGE_BASE=origin/dev
 ```
+
+The helper builds a zero-context patch for tracked and untracked Go files and
+passes it to the analyzer. CI uses the same helper: pull requests diff against
+`origin/<base_ref>`, and pushes diff against the event's `before` SHA. An
+initial push has no `before` SHA, so the job fails with a clear message instead
+of silently skipping coverage.
 
 To audit the whole tree, including pre-existing findings:
 

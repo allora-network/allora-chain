@@ -58,10 +58,10 @@ BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)'
 BUILDDIR ?= $(CURDIR)/build
 
 # maprange only checks lines added relative to this base. This keeps the
-# existing map ranges from blocking lint while still gating new ones.
-MAPRANGE_BASE ?= $(shell if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then echo origin/main; else echo HEAD; fi)
-MAPRANGE_DIFF_BASE = $(shell git merge-base $(MAPRANGE_BASE) HEAD 2>/dev/null || echo HEAD)
+# existing map ranges from blocking lint while still gating new ones. The
+# helper validates the base and fails rather than silently shrinking coverage.
 MAPRANGE_PATCH := $(BUILDDIR)/maprange.patch
+export MAPRANGE_BASE
 
 # golangci-lint v1.60.3 vendors x/tools v0.24.0, which no longer compiles with
 # Go 1.24+. Keep the lint toolchain on the version go.mod declares.
@@ -103,15 +103,12 @@ lint:
 # which makes it too fragile for the main lint gate.
 build-maprange-linter:
 	@echo "--> Building maprange linter plugin"
+	@mkdir -p linter/bin
 	go build -o linter/bin/maprange.so -buildmode=plugin ./linter
 
 maprange:
 	@echo "--> Running maprange linter"
-	@mkdir -p $(BUILDDIR)
-	@git diff --no-ext-diff --unified=0 $(MAPRANGE_DIFF_BASE) -- '*.go' > $(MAPRANGE_PATCH)
-	@for file in $$(git ls-files --others --exclude-standard -- '*.go'); do \
-		git diff --no-ext-diff --unified=0 --no-index /dev/null "$$file" >> $(MAPRANGE_PATCH) || true; \
-	done
-	@GOTOOLCHAIN=$(LINT_GO_TOOLCHAIN) go run ./linter -patch $(MAPRANGE_PATCH) ./...
+	@linter/maprange-patch.sh "$(MAPRANGE_PATCH)"
+	@GOTOOLCHAIN=$(LINT_GO_TOOLCHAIN) go run ./linter -patch "$(MAPRANGE_PATCH)" ./...
 
 .PHONY: all install build lint build-maprange-linter maprange

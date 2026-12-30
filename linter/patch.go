@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,7 +9,7 @@ import (
 	"strings"
 )
 
-var hunkHeaderPattern = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+var hunkHeaderPattern = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$`)
 
 type lineRange struct {
 	start int
@@ -25,20 +26,98 @@ func loadAddedLines(path string) (map[string][]lineRange, error) {
 
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read patch %q: %w", path, err)
 	}
 
-	return parseAddedLines(string(contents)), nil
+	added, err := parseAddedLines(string(contents))
+	if err != nil {
+		return nil, fmt.Errorf("parse patch %q: %w", path, err)
+	}
+
+	return added, nil
 }
 
-func parseAddedLines(patch string) map[string][]lineRange {
+// parseAddedLines walks a unified diff as a state machine. Hunk headers are
+// only recognized outside hunk bodies, and only `+` lines inside a hunk body
+// count as added; context lines advance the new-file line without being
+// recorded.
+func parseAddedLines(patch string) (map[string][]lineRange, error) {
 	added := make(map[string][]lineRange)
-	var currentFile string
 
-	for _, line := range strings.Split(patch, "\n") {
+	var (
+		currentFile  string
+		inHunk       bool
+		oldRemaining int
+		newRemaining int
+		newLine      int
+	)
+
+	for lineIndex, line := range strings.Split(patch, "\n") {
+		lineNumber := lineIndex + 1
+
+		if inHunk && oldRemaining == 0 && newRemaining == 0 {
+			inHunk = false
+		}
+
+		if inHunk {
+			if strings.HasPrefix(line, `\`) {
+				// "\ No newline at end of file" markers do not consume
+				// lines from either side of the diff.
+				continue
+			}
+
+			if line == "" {
+				// Be liberal about blank context lines that lost their
+				// leading space, but only when both sides have room.
+				if oldRemaining > 0 && newRemaining > 0 {
+					oldRemaining--
+					newRemaining--
+					newLine++
+					continue
+				}
+				return nil, fmt.Errorf("line %d: unexpected empty line in hunk for %q", lineNumber, currentFile)
+			}
+
+			switch line[0] {
+			case '+':
+				if newRemaining == 0 {
+					return nil, fmt.Errorf("line %d: too many added lines in hunk for %q", lineNumber, currentFile)
+				}
+				if currentFile != "" {
+					added[currentFile] = appendAddedLine(added[currentFile], newLine)
+				}
+				newLine++
+				newRemaining--
+			case '-':
+				if oldRemaining == 0 {
+					return nil, fmt.Errorf("line %d: too many removed lines in hunk for %q", lineNumber, currentFile)
+				}
+				oldRemaining--
+			case ' ':
+				if oldRemaining == 0 || newRemaining == 0 {
+					return nil, fmt.Errorf("line %d: too many context lines in hunk for %q", lineNumber, currentFile)
+				}
+				oldRemaining--
+				newRemaining--
+				newLine++
+			default:
+				return nil, fmt.Errorf("line %d: malformed hunk line %q", lineNumber, line)
+			}
+			continue
+		}
+
 		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			// A new file section starts here. The following +++ header
+			// supplies the path; resetting avoids attributing a hunk
+			// to the previous file if metadata is missing.
+			currentFile = ""
 		case strings.HasPrefix(line, "+++ "):
-			path := strings.TrimSpace(strings.TrimPrefix(line, "+++ "))
+			// Git separates the path from optional timestamp metadata with
+			// a tab. Do not trim other whitespace: spaces are valid in paths.
+			path := strings.TrimPrefix(line, "+++ ")
+			path = strings.TrimSuffix(path, "\r")
+			path = strings.TrimSuffix(path, "\t")
 			if path == "/dev/null" {
 				currentFile = ""
 				continue
@@ -47,37 +126,63 @@ func parseAddedLines(patch string) map[string][]lineRange {
 				path = unquoted
 			}
 			currentFile = pathKey(strings.TrimPrefix(path, "b/"))
-		case strings.HasPrefix(line, "@@ "):
-			if currentFile == "" {
-				continue
-			}
-
+		case strings.HasPrefix(line, "@@"):
 			matches := hunkHeaderPattern.FindStringSubmatch(line)
 			if matches == nil {
-				continue
+				return nil, fmt.Errorf("line %d: malformed or unsupported hunk header %q", lineNumber, line)
 			}
 
-			start, err := strconv.Atoi(matches[1])
+			if _, err := strconv.Atoi(matches[1]); err != nil {
+				return nil, fmt.Errorf("line %d: invalid old start in hunk header %q: %w", lineNumber, line, err)
+			}
+
+			newStart, err := strconv.Atoi(matches[3])
 			if err != nil {
-				continue
+				return nil, fmt.Errorf("line %d: invalid new start in hunk header %q: %w", lineNumber, line, err)
 			}
 
-			count := 1
-			if matches[2] != "" {
-				count, err = strconv.Atoi(matches[2])
-				if err != nil {
-					continue
-				}
-			}
-			if count == 0 {
-				continue
+			oldCount, err := parseHunkCount(matches[2])
+			if err != nil {
+				return nil, fmt.Errorf("line %d: invalid old count in hunk header %q: %w", lineNumber, line, err)
 			}
 
-			added[currentFile] = append(added[currentFile], lineRange{start: start, end: start + count - 1})
+			newCount, err := parseHunkCount(matches[4])
+			if err != nil {
+				return nil, fmt.Errorf("line %d: invalid new count in hunk header %q: %w", lineNumber, line, err)
+			}
+
+			oldRemaining = oldCount
+			newRemaining = newCount
+			newLine = newStart
+			inHunk = true
 		}
 	}
 
-	return added
+	if inHunk && (oldRemaining != 0 || newRemaining != 0) {
+		return nil, fmt.Errorf("patch ended with an incomplete hunk for %q", currentFile)
+	}
+
+	return added, nil
+}
+
+func parseHunkCount(text string) (int, error) {
+	if text == "" {
+		return 1, nil
+	}
+	return strconv.Atoi(text)
+}
+
+// appendAddedLine coalesces only truly consecutive new-file line numbers.
+func appendAddedLine(ranges []lineRange, line int) []lineRange {
+	if len(ranges) > 0 {
+		last := &ranges[len(ranges)-1]
+		if last.end+1 == line {
+			last.end = line
+			return ranges
+		}
+	}
+
+	return append(ranges, lineRange{start: line, end: line})
 }
 
 func isAddedLine(added map[string][]lineRange, filename string, line int) bool {

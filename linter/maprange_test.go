@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -37,9 +38,11 @@ index 1111111..2222222 100644
 -	old line
 -	old line
 -	old line
-@@ -30 +32 @@
+@@ -30,3 +32,3 @@
+ context line one
 -	old
 +	new
+ context line two
 diff --git a/x/emissions/keeper/new.go b/x/emissions/keeper/new.go
 new file mode 100644
 index 0000000..3333333
@@ -59,11 +62,86 @@ index 4444444..0000000
 -
 `
 
-	added := parseAddedLines(patch)
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
 
-	require.Equal(t, []lineRange{{start: 11, end: 12}, {start: 32, end: 32}}, added[pathKey("x/emissions/keeper/keeper.go")])
+	keeperPath := pathKey("x/emissions/keeper/keeper.go")
+	require.Equal(t, []lineRange{{start: 11, end: 12}, {start: 33, end: 33}}, added[keeperPath])
 	require.Equal(t, []lineRange{{start: 1, end: 3}}, added[pathKey("x/emissions/keeper/new.go")])
 	require.NotContains(t, added, pathKey("x/emissions/keeper/deleted.go"))
+
+	// Context lines in the mixed hunk are unchanged, not added.
+	require.False(t, isAddedLine(added, "x/emissions/keeper/keeper.go", 32))
+	require.True(t, isAddedLine(added, "x/emissions/keeper/keeper.go", 33))
+	require.False(t, isAddedLine(added, "x/emissions/keeper/keeper.go", 34))
+}
+
+func TestParseAddedLinesAddedSourceStartingWithPlusPlus(t *testing.T) {
+	patch := `diff --git a/foo.go b/foo.go
+--- a/foo.go
++++ b/foo.go
+@@ -1,0 +2,2 @@
++++ this is added source text, not a file header
++after
+@@ -10,0 +12,1 @@
++last
+`
+
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
+
+	fooPath := pathKey("foo.go")
+	require.Equal(t, []lineRange{{start: 2, end: 3}, {start: 12, end: 12}}, added[fooPath])
+	require.NotContains(t, added, pathKey("this is added source text, not a file header"))
+}
+
+func TestParseAddedLinesPreservesWhitespaceInPaths(t *testing.T) {
+	patch := "diff --git a/dir with spaces/file.go b/dir with spaces/file.go\n" +
+		"--- /dev/null\n" +
+		"+++ b/dir with spaces/file.go\t\n" +
+		"@@ -0,0 +1,1 @@\n" +
+		"+package file\n"
+
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
+	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[pathKey("dir with spaces/file.go")])
+}
+
+func TestParseAddedLinesNoNewlineMarkers(t *testing.T) {
+	patch := `diff --git a/foo.go b/foo.go
+--- a/foo.go
++++ b/foo.go
+@@ -1 +1 @@
+-old
+\ No newline at end of file
++new
+\ No newline at end of file
+`
+
+	added, err := parseAddedLines(patch)
+	require.NoError(t, err)
+	require.Equal(t, []lineRange{{start: 1, end: 1}}, added[pathKey("foo.go")])
+}
+
+func TestParseAddedLinesMalformedHunkHeader(t *testing.T) {
+	patch := `--- a/foo.go
++++ b/foo.go
+@@ -1,2 +1,2
+`
+
+	_, err := parseAddedLines(patch)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "hunk header")
+}
+
+func TestLoadAddedLinesPropagatesParseError(t *testing.T) {
+	patchPath := filepath.Join(t.TempDir(), "bad.patch")
+	require.NoError(t, os.WriteFile(patchPath, []byte("@@ not a hunk header\n"), 0o600))
+
+	_, err := loadAddedLines(patchPath)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "parse patch")
+	require.Contains(t, err.Error(), "hunk header")
 }
 
 func TestIsAddedLine(t *testing.T) {
